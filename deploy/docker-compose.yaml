@@ -1,0 +1,12 @@
+name: "LectureAssistant"
+
+services:
+  nats:
+    image: "nats:alpine"
+    restart: always
+    volumes:
+      - "nats-data:/data"
+    command: "-js -sd /data"
+
+volumes:
+  nats-data:
