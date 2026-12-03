@@ -15,7 +15,7 @@ async def cmd_start(msg: Message) -> None:
     await msg.answer(START_MESSAGE_TEXT)
 
 
-async def process_media(msg: Message, bot: Bot, ffmpeg_path: str) -> None:
+async def handle_media(msg: Message, bot: Bot, ffmpeg_path: str) -> None:
     media = msg.audio or msg.voice or msg.video or msg.video_note or msg.document
 
     with tempfile.TemporaryDirectory() as temp_dir:

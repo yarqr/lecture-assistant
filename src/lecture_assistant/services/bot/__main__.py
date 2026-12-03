@@ -6,7 +6,7 @@ from aiogram.filters import CommandStart
 from aiogram.types import BotCommand
 from dotenv import load_dotenv
 
-from lecture_assistant.services.bot.handlers import cmd_start, process_media
+from lecture_assistant.services.bot.handlers import cmd_start, handle_media
 
 
 async def main() -> None:
@@ -21,7 +21,7 @@ async def main() -> None:
 
     dp.message.register(cmd_start, CommandStart())
     dp.message.register(
-        process_media,
+        handle_media,
         F.audio
         | F.voice
         | F.video
