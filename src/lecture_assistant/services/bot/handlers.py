@@ -16,12 +16,15 @@ async def cmd_start(msg: Message) -> None:
 
 
 async def handle_media(msg: Message, bot: Bot, ffmpeg_path: str) -> None:
-    media = msg.audio or msg.voice or msg.video or msg.video_note or msg.document
+    file_id = cast(
+        Downloadable,
+        msg.audio or msg.voice or msg.video or msg.video_note or msg.document,
+    ).file_id
 
     with tempfile.TemporaryDirectory() as temp_dir:
         input_path = Path(temp_dir) / "input"
         output_path = Path(temp_dir) / "output.mp3"
-        await bot.download(cast(Downloadable, media), input_path)
+        await bot.download(file_id, input_path)
 
         convert_process = await asyncio.create_subprocess_exec(
             ffmpeg_path,
