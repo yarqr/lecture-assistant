@@ -16,7 +16,7 @@ jobs:
           enable-cache: true
 
       - name: Sync dependencies
-        run: uv sync
+        run: uv sync --all-groups
 
       - name: Lint (ruff)
         run: uv run ruff check
