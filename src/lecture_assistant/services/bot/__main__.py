@@ -1,12 +1,12 @@
 import asyncio
 import os
 
-from aiogram import Bot, Dispatcher
+from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart
 from aiogram.types import BotCommand
 from dotenv import load_dotenv
 
-from lecture_assistant.services.bot.handlers import cmd_start
+from lecture_assistant.services.bot.handlers import cmd_start, process_media
 
 
 async def main() -> None:
@@ -20,9 +20,17 @@ async def main() -> None:
     )
 
     dp.message.register(cmd_start, CommandStart())
+    dp.message.register(
+        process_media,
+        F.audio
+        | F.voice
+        | F.video
+        | F.video_note
+        | F.document.mime_type.regexp(r"(audio|video)/"),
+    )
 
     await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+    await dp.start_polling(bot, ffmpeg_path=os.environ["FFMPEG_PATH"])
 
 
 if __name__ == "__main__":
