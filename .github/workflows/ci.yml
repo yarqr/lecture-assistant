@@ -25,7 +25,7 @@ jobs:
         run: uv run ruff format --check
 
       - name: Type check (mypy)
-        run: uv run mypy --strict .
+        run: uv run mypy --config-file=pyproject.toml
 
       - name: Tests (pytest)
         run: uv run pytest --cov=src --cov-report=term-missing
