@@ -2,10 +2,12 @@ import asyncio
 import os
 
 from aiogram import Bot, Dispatcher, F
+from aiogram.enums import ChatType
 from aiogram.filters import CommandStart
 from aiogram.types import BotCommand
 from dotenv import load_dotenv
 
+from lecture_assistant.core.background_runner import BackgroundRunner
 from lecture_assistant.services.bot.handlers import cmd_start, handle_media
 
 
@@ -18,6 +20,7 @@ async def main() -> None:
     await bot.set_my_commands(
         [BotCommand(command="start", description="🔄 Перезапустить бота")]
     )
+    dp.message.filter(F.chat.type == ChatType.PRIVATE)
 
     dp.message.register(cmd_start, CommandStart())
     dp.message.register(
@@ -30,7 +33,12 @@ async def main() -> None:
     )
 
     await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot, ffmpeg_path=os.environ["FFMPEG_PATH"])
+    await dp.start_polling(
+        bot,
+        bg_runner=BackgroundRunner(),
+        ffmpeg_path=os.environ["FFMPEG_PATH"],
+        ffmpeg_semaphore=asyncio.Semaphore(5),
+    )
 
 
 if __name__ == "__main__":
