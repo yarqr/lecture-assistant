@@ -9,6 +9,7 @@ from aiogram.types import Downloadable, Message
 from faststream.nats import NatsBroker
 
 from lecture_assistant.core.background_runner import BackgroundRunner
+from lecture_assistant.core.models import LectureInfo, LectureStatus
 
 START_MESSAGE_TEXT = """
 👋 Привет! Отправь мне аудио/видео лекции в любом формате:
@@ -65,7 +66,13 @@ async def _upload_media(
         with result_path.open("rb") as audio_file:
             await object_storage.put(file_name, audio_file)
 
-    # TODO: save to kv (status_message.[chat_id & msg_id] used here)
+    key_value = await broker.key_value("lecture-info", declare=False)
+    lecture_info = LectureInfo(
+        chat_id=status_message.chat.id,
+        message_id=status_message.message_id,
+        status=LectureStatus.UPLOADED,
+    )
+    await key_value.put(str(job_id), lecture_info.model_dump_json().encode())
 
     # TODO: send to queue (job_id, file_name)
 
