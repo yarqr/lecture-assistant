@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from aiogram import Bot
 from aiogram.types import Downloadable, Message
+from faststream.nats import NatsBroker
 
 from lecture_assistant.core.background_runner import BackgroundRunner
 
@@ -25,6 +26,7 @@ async def _upload_media(
     bot: Bot,
     file_id: str,
     status_message: Message,
+    broker: NatsBroker,
     *,
     ffmpeg_path: str,
     ffmpeg_semaphore: asyncio.Semaphore,
@@ -35,6 +37,7 @@ async def _upload_media(
     with tempfile.TemporaryDirectory() as temp_dir:
         extension = ".mka" if ffmpeg_required else ".unifiedaudio"
         result_path = Path(temp_dir) / f"{job_id}{extension}"
+        file_name = result_path.name
 
         if not ffmpeg_required:
             await bot.download(file_id, result_path)
@@ -58,14 +61,19 @@ async def _upload_media(
                 )
                 await convert_process.wait()
 
-        # TODO: save to os
-    # TODO: save to kv (status_message used here)
-    # TODO: send to queue
+        object_storage = await broker.object_storage("lecture-files", declare=False)
+        with result_path.open("rb") as audio_file:
+            await object_storage.put(file_name, audio_file)
+
+    # TODO: save to kv (status_message.[chat_id & msg_id] used here)
+
+    # TODO: send to queue (job_id, file_name)
 
 
 async def handle_media(
     msg: Message,
     bot: Bot,
+    broker: NatsBroker,
     bg_runner: BackgroundRunner,
     ffmpeg_path: str,
     ffmpeg_semaphore: asyncio.Semaphore,
@@ -87,6 +95,7 @@ async def handle_media(
             bot,
             media.file_id,
             status_message,
+            broker,
             ffmpeg_path=ffmpeg_path,
             ffmpeg_semaphore=ffmpeg_semaphore,
             ffmpeg_required=ffmpeg_required,
