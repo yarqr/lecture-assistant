@@ -6,8 +6,10 @@ from uuid import uuid4
 
 from aiogram import Bot
 from aiogram.types import Downloadable, Message
+from faststream.nats import NatsBroker
 
 from lecture_assistant.core.background_runner import BackgroundRunner
+from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
 
 START_MESSAGE_TEXT = """
 👋 Привет! Отправь мне аудио/видео лекции в любом формате:
@@ -25,6 +27,7 @@ async def _upload_media(
     bot: Bot,
     file_id: str,
     status_message: Message,
+    broker: NatsBroker,
     *,
     ffmpeg_path: str,
     ffmpeg_semaphore: asyncio.Semaphore,
@@ -35,6 +38,7 @@ async def _upload_media(
     with tempfile.TemporaryDirectory() as temp_dir:
         extension = ".mka" if ffmpeg_required else ".unifiedaudio"
         result_path = Path(temp_dir) / f"{job_id}{extension}"
+        file_name = result_path.name
 
         if not ffmpeg_required:
             await bot.download(file_id, result_path)
@@ -58,14 +62,29 @@ async def _upload_media(
                 )
                 await convert_process.wait()
 
-        # TODO: save to os
-    # TODO: save to kv (status_message used here)
-    # TODO: send to queue
+        object_storage = await broker.object_storage("lecture-files", declare=False)
+        with result_path.open("rb") as audio_file:
+            await object_storage.put(file_name, audio_file)
+
+    key_value = await broker.key_value("lecture-info", declare=False)
+    lecture_info = LectureInfo(
+        chat_id=status_message.chat.id,
+        message_id=status_message.message_id,
+        status=LectureStatus.UPLOADED,
+    )
+    await key_value.put(str(job_id), lecture_info.model_dump_json().encode())
+
+    await broker.publish(
+        LectureEvent(job_id=job_id, file_name=file_name),
+        "lecture.uploaded",
+        stream="lecture-events",
+    )
 
 
 async def handle_media(
     msg: Message,
     bot: Bot,
+    broker: NatsBroker,
     bg_runner: BackgroundRunner,
     ffmpeg_path: str,
     ffmpeg_semaphore: asyncio.Semaphore,
@@ -87,6 +106,7 @@ async def handle_media(
             bot,
             media.file_id,
             status_message,
+            broker,
             ffmpeg_path=ffmpeg_path,
             ffmpeg_semaphore=ffmpeg_semaphore,
             ffmpeg_required=ffmpeg_required,

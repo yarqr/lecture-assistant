@@ -18,6 +18,7 @@ build-backend = "uv_build"
 [dependency-groups]
 bot = [
     "aiogram==3.31.0",
+    "faststream[nats]>=0.7.9",
     "python-dotenv>=1.2.4",
 ]
 dev = [

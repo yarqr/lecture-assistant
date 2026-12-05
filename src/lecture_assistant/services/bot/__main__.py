@@ -6,6 +6,8 @@ from aiogram.enums import ChatType
 from aiogram.filters import CommandStart
 from aiogram.types import BotCommand
 from dotenv import load_dotenv
+from faststream import FastStream
+from faststream.nats import NatsBroker
 
 from lecture_assistant.core.background_runner import BackgroundRunner
 from lecture_assistant.services.bot.handlers import cmd_start, handle_media
@@ -32,13 +34,26 @@ async def main() -> None:
         | F.document.mime_type.regexp(r"(audio|video)/"),
     )
 
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(
-        bot,
-        bg_runner=BackgroundRunner(),
-        ffmpeg_path=os.environ["FFMPEG_PATH"],
-        ffmpeg_semaphore=asyncio.Semaphore(5),
-    )
+    broker = NatsBroker(os.environ["NATS_DSN"])
+
+    app = FastStream(broker)
+
+    await app.start()
+    try:
+        job_ttl = 24 * 60 * 60
+        await broker.object_storage("lecture-files", ttl=job_ttl)
+        await broker.key_value("lecture-info", ttl=job_ttl)
+        await bot.delete_webhook(drop_pending_updates=True)
+
+        await dp.start_polling(
+            bot,
+            broker=broker,
+            bg_runner=BackgroundRunner(),
+            ffmpeg_path=os.environ["FFMPEG_PATH"],
+            ffmpeg_semaphore=asyncio.Semaphore(5),
+        )
+    finally:
+        await app.stop()
 
 
 if __name__ == "__main__":
