@@ -9,7 +9,7 @@ from aiogram.types import Downloadable, Message
 from faststream.nats import NatsBroker
 
 from lecture_assistant.core.background_runner import BackgroundRunner
-from lecture_assistant.core.models import LectureInfo, LectureStatus
+from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
 
 START_MESSAGE_TEXT = """
 👋 Привет! Отправь мне аудио/видео лекции в любом формате:
@@ -74,7 +74,11 @@ async def _upload_media(
     )
     await key_value.put(str(job_id), lecture_info.model_dump_json().encode())
 
-    # TODO: send to queue (job_id, file_name)
+    await broker.publish(
+        LectureEvent(job_id=job_id, file_name=file_name),
+        "lecture.uploaded",
+        stream="lecture-events",
+    )
 
 
 async def handle_media(
