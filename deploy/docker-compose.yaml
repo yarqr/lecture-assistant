@@ -1,12 +1,23 @@
-name: "LectureAssistant"
+name: "lecture-assistant"
 
 services:
   nats:
     image: "nats:alpine"
-    restart: always
+    restart: "always"
     volumes:
       - "nats-data:/data"
     command: "-js -sd /data"
+    ports: # TODO: delete when create bot dockerfile
+      - "4222:4222"
+  nats-setup:
+    image: "natsio/nats-box:latest"
+    volumes:
+      - "../init-nats.sh:/init-nats.sh:ro"
+    entrypoint: ["/bin/sh", "/init-nats.sh"]
+    depends_on:
+      - nats
+    environment: # TODO: edit env_file when create unified .env
+      NATS_DSN: "nats://nats:4222"
 
 volumes:
   nats-data:
