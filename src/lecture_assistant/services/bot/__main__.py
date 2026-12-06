@@ -11,7 +11,7 @@ from faststream.nats import NatsBroker, PullSub
 
 from lecture_assistant.core.background_runner import BackgroundRunner
 from lecture_assistant.services.bot.handlers import cmd_start, handle_media
-from lecture_assistant.services.bot.workers import update_lecture_status
+from lecture_assistant.services.bot.workers import send_lecture, update_lecture_status
 
 
 async def main() -> None:
@@ -38,6 +38,12 @@ async def main() -> None:
     broker = NatsBroker(os.environ["NATS_DSN"])
     broker.context.set_global("bot", bot)
 
+    broker.subscriber(
+        "lecture.summarized",
+        stream="lecture-events",
+        durable="lecture_delivery",
+        pull_sub=PullSub(timeout=1),
+    )(send_lecture)
     broker.subscriber(
         "lecture.*",
         stream="lecture-events",
