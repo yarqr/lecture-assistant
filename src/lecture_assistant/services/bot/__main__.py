@@ -7,10 +7,11 @@ from aiogram.filters import CommandStart
 from aiogram.types import BotCommand
 from dotenv import load_dotenv
 from faststream import FastStream
-from faststream.nats import NatsBroker
+from faststream.nats import NatsBroker, PullSub
 
 from lecture_assistant.core.background_runner import BackgroundRunner
 from lecture_assistant.services.bot.handlers import cmd_start, handle_media
+from lecture_assistant.services.bot.workers import update_lecture_status
 
 
 async def main() -> None:
@@ -35,6 +36,14 @@ async def main() -> None:
     )
 
     broker = NatsBroker(os.environ["NATS_DSN"])
+    broker.context.set_global("bot", bot)
+
+    broker.subscriber(
+        "lecture.*",
+        stream="lecture-events",
+        durable="status_updater",
+        pull_sub=PullSub(timeout=1),
+    )(update_lecture_status)
 
     app = FastStream(broker)
 
