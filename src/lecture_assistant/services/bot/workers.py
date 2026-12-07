@@ -1,4 +1,3 @@
-import asyncio
 import tempfile
 from pathlib import Path
 from typing import Annotated, cast
@@ -27,12 +26,9 @@ async def update_lecture_status(
         LectureStatus.FAILED: "⛔️ Произошла ошибка, попробуйте отправить заново",
     }[lecture_info.status]
 
-    try:
-        await bot.edit_message_text(
-            text, chat_id=lecture_info.chat_id, message_id=lecture_info.message_id
-        )
-    finally:
-        await asyncio.sleep(1)
+    await bot.edit_message_text(
+        text, chat_id=lecture_info.chat_id, message_id=lecture_info.message_id
+    )
 
 
 async def send_lecture(
