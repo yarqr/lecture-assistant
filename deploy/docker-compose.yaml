@@ -7,8 +7,6 @@ services:
     volumes:
       - "nats-data:/data"
     command: "-js -sd /data"
-    ports: # TODO: delete when create bot dockerfile
-      - "4222:4222"
   nats-setup:
     image: "natsio/nats-box:latest"
     volumes:
@@ -16,8 +14,16 @@ services:
     entrypoint: ["/bin/sh", "/init-nats.sh"]
     depends_on:
       - nats
-    environment: # TODO: edit env_file when create unified .env
-      NATS_DSN: "nats://nats:4222"
+    env_file: "../.env"
+  bot:
+    restart: "always"
+    build:
+      context: ..
+      dockerfile: "deploy/bot.Dockerfile"
+    depends_on:
+      - nats
+    volumes:
+      - "../.env:/app/.env:ro"
 
 volumes:
   nats-data:
