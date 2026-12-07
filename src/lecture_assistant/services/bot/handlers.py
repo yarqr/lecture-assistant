@@ -39,6 +39,7 @@ async def _upload_media(
         extension = ".mka" if ffmpeg_required else ".unifiedaudio"
         result_path = Path(temp_dir) / f"{job_id}{extension}"
         file_name = result_path.name
+        lecture_event = LectureEvent(job_id=job_id, file_name=file_name)
 
         if not ffmpeg_required:
             await bot.download(file_id, result_path)
@@ -61,6 +62,15 @@ async def _upload_media(
                     str(result_path),
                 )
                 await convert_process.wait()
+                if (
+                    convert_process.returncode != 0
+                    or not result_path.exists()
+                    or result_path.stat().st_size == 0
+                ):
+                    await broker.publish(
+                        lecture_event, "lecture.failed", stream="lecture-events"
+                    )
+                    raise RuntimeError("FFmpeg process failed")
 
         object_storage = await broker.object_storage("lecture-files", declare=False)
         with result_path.open("rb") as audio_file:
@@ -75,7 +85,7 @@ async def _upload_media(
     await key_value.put(str(job_id), lecture_info.model_dump_json().encode())
 
     await broker.publish(
-        LectureEvent(job_id=job_id, file_name=file_name),
+        lecture_event,
         "lecture.uploaded",
         stream="lecture-events",
     )
