@@ -55,9 +55,6 @@ async def main() -> None:
 
     await app.start()
     try:
-        job_ttl = 24 * 60 * 60
-        await broker.object_storage("lecture-files", ttl=job_ttl)
-        await broker.key_value("lecture-info", ttl=job_ttl)
         await bot.delete_webhook(drop_pending_updates=True)
 
         await dp.start_polling(

@@ -1,12 +1,29 @@
-name: "LectureAssistant"
+name: "lecture-assistant"
 
 services:
   nats:
     image: "nats:alpine"
-    restart: always
+    restart: "always"
     volumes:
       - "nats-data:/data"
     command: "-js -sd /data"
+  nats-setup:
+    image: "natsio/nats-box:latest"
+    volumes:
+      - "../init-nats.sh:/init-nats.sh:ro"
+    entrypoint: ["/bin/sh", "/init-nats.sh"]
+    depends_on:
+      - nats
+    env_file: "../.env"
+  bot:
+    restart: "always"
+    build:
+      context: ..
+      dockerfile: "deploy/bot.Dockerfile"
+    depends_on:
+      - nats
+    volumes:
+      - "../.env:/app/.env:ro"
 
 volumes:
   nats-data:
