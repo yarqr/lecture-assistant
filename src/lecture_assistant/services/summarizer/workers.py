@@ -4,9 +4,10 @@ from faststream.nats import NatsBroker
 
 from src.lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
 
-PROMPT : str = """
+PROMPT: str = """
 """
 # TODO: написать пропмт
+
 
 async def update_lecture_status(
     lecture_event: LectureEvent, broker: NatsBroker, status: LectureStatus
