@@ -1,5 +1,6 @@
 import os
 
+from faststream import FastStream
 from faststream.nats import NatsBroker, PullSub
 from workers import summarizing
 
@@ -12,3 +13,7 @@ async def main() -> None:
         durable="lecture_summarizing",
         pull_sub=PullSub(timeout=1),
     )(summarizing)
+
+    app = FastStream(broker)
+
+    await app.run()

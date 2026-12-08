@@ -1,7 +1,8 @@
 from typing import cast
 
+from faststream.nats import NatsBroker
+
 from src.lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
-from faststream.nats import NatsBroker, PullSub
 
 PROMPT : str = """
 """
@@ -21,8 +22,8 @@ async def update_lecture_status(
 
 async def summarizing(lecture_event: LectureEvent, broker: NatsBroker):
     await update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZING)
-    object_storage = await broker.object_storage("lecture-files", declare=False)
-    file = await object_storage.get(f"{lecture_event.job_id}.txt")
-    text = file.data.decode()
+    # object_storage = await broker.object_storage("lecture-files", declare=False)
+    # file = await object_storage.get(f"{lecture_event.job_id}.txt")
+    # text = file.data.decode()
     # TODO: купить ключ api нейронки
-    # TODO: запрос: текст из файла + промпт
+    # TODO: запрос через LiteLLM: текст из файла + промпт
