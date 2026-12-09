@@ -2,7 +2,8 @@ import os
 
 from faststream import FastStream
 from faststream.nats import NatsBroker, PullSub
-from workers import summarizing
+
+from lecture_assistant.services.summarizer.workers import summarizing
 
 
 async def main() -> None:

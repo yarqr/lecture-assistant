@@ -2,14 +2,14 @@ from typing import cast
 
 from faststream.nats import NatsBroker
 
-from src.lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
+from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
 
 PROMPT: str = """
 """
 # TODO: написать пропмт
 
 
-async def update_lecture_status(
+async def _update_lecture_status(
     lecture_event: LectureEvent, broker: NatsBroker, status: LectureStatus
 ) -> None:
     key_value = await broker.key_value("lecture-info", declare=False)
@@ -21,8 +21,8 @@ async def update_lecture_status(
     )
 
 
-async def summarizing(lecture_event: LectureEvent, broker: NatsBroker):
-    await update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZING)
+async def summarizing(lecture_event: LectureEvent, broker: NatsBroker) -> None:
+    await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZING)
     # object_storage = await broker.object_storage("lecture-files", declare=False)
     # file = await object_storage.get(f"{lecture_event.job_id}.txt")
     # text = file.data.decode()
