@@ -1,3 +1,6 @@
+import tempfile
+from pathlib import Path
+
 from typing import cast
 
 from faststream.nats import NatsBroker
@@ -9,7 +12,7 @@ PROMPT: str = """
     Ниже переведена транскрибция лекции. До начала работы определи предмет лекции, 
     полностю погрузись в него
     Твоя задача - составить
-    конспект в виде файла в формате markdown (.md), 
+    конспект в виде разметки (не файла!) в формате markdown (.md), 
     охватывающий всю лекцию, по следующим правилам:
     1) Исправляй возможные орфографические ошибки транскрибции
     2) Убирай информацию, не относящуюся к предмету лекции, например:
@@ -39,7 +42,7 @@ PROMPT: str = """
         в отдельный абзац
     10) Результатом твоей работы должен быть именно конспект, то есть краткое, и в то же время
         охватывающее весь материал, изложение лекции
-    Ещё раз проверь себя по всем девяти пунктам и пришли .md - файл
+    Ещё раз проверь себя по всем девяти пунктам и пришли .md - разметку
 """
 
 
@@ -57,8 +60,26 @@ async def _update_lecture_status(
 
 async def summarizing(lecture_event: LectureEvent, broker: NatsBroker) -> None:
     await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZING)
-    # object_storage = await broker.object_storage("lecture-files", declare=False)
-    # file = await object_storage.get(f"{lecture_event.job_id}.txt")
-    # text = file.data.decode()
+    object_storage = await broker.object_storage("lecture-files", declare=False)
+    with tempfile.TemporaryDirectory() as tmp:
+        lecture_path = Path(tmp) / f"{lecture_event.job_id}.txt"
+
+        with lecture_path.open("wb") as text_file:
+            await object_storage.get(
+                f"{lecture_event.job_id}.txt",
+                text_file,
+            )
+
+        prompt_parts = []
+
+        with lecture_path.open("r", encoding="utf-8") as text_file:
+            while chunk := text_file.read(10_000):
+                prompt_parts.append(chunk)
+
+        lecture_text = "".join(prompt_parts)
+
+        lecture_prompt = f"{PROMPT} \n {lecture_text}"
+
+
     # TODO: купить ключ api нейронки
     # TODO: запрос через LiteLLM: текст из файла + промпт
