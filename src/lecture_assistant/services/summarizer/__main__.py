@@ -1,0 +1,20 @@
+import os
+
+from faststream import FastStream
+from faststream.nats import NatsBroker, PullSub
+
+from lecture_assistant.services.summarizer.workers import summarizing
+
+
+async def main() -> None:
+    broker = NatsBroker(os.environ["NATS_DSN"])
+    broker.subscriber(
+        "lecture.transcribed",
+        stream="lecture-events",
+        durable="lecture_summarizing",
+        pull_sub=PullSub(timeout=1),
+    )(summarizing)
+
+    app = FastStream(broker)
+
+    await app.run()
