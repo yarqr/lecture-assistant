@@ -4,11 +4,17 @@ from pathlib import Path
 from typing import cast
 
 from faststream.nats import NatsBroker
+from litellm import acompletion
 
 from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
 
+ROLE: str = """
+Ты — профессиональный помощник по созданию конспектов лекций.
+Твоя задача — выделять ключевые мысли, определения и важные факты.
+Не добавляй информацию, которой нет в исходном тексте.
+"""
+
 PROMPT: str = """
-    Представь, что ты эксперт по структурированию информации
     Ниже переведена транскрибция лекции. До начала работы определи предмет лекции, 
     полностю погрузись в него
     Твоя задача - составить
@@ -81,5 +87,27 @@ async def summarizing(lecture_event: LectureEvent, broker: NatsBroker) -> None:
         lecture_prompt = f"{PROMPT} \n {lecture_text}"
 
 
-    # TODO: купить ключ api нейронки
-    # TODO: запрос через LiteLLM: текст из файла + промпт
+async def llm_request(prompt: str, api_key: str):
+    response = await acompletion(
+        model="openai/gpt-4o",
+        api_key=api_key,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    f"{ROLE}"
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"""
+                   {prompt}
+                   """,
+            },
+        ],
+        temperature=0.25,
+        max_tokens=4000,
+    )
+
+    return response.choices[0].message.content or ""
+    # TODO: купить ключ api нейронки, установить его в .env
