@@ -48,7 +48,7 @@ PROMPT: str = """
         в отдельный абзац
     10) Результатом твоей работы должен быть именно конспект, то есть краткое, и в то же время
         охватывающее весь материал, изложение лекции
-    Ещё раз проверь себя по всем девяти пунктам и пришли .md - разметку
+    Ещё раз проверь себя по всем десяти пунктам и пришли .md - разметку
 """
 
 
@@ -86,10 +86,18 @@ async def summarizing(lecture_event: LectureEvent, broker: NatsBroker) -> None:
 
         lecture_prompt = f"{PROMPT} \n {lecture_text}"
 
+        llm_api_response = await llm_request(lecture_prompt, "")
 
-async def llm_request(prompt: str, api_key: str):
+        await _write_summary(int(lecture_event.job_id), llm_api_response, object_storage)
+
+        await _update_lecture_status(
+            lecture_event, broker, LectureStatus.SUMMARIZED
+        )
+
+
+async def llm_request(prompt: str, api_key: str) -> str:
     response = await acompletion(
-        model="openai/gpt-4o",
+        model="openai/gpt-4o", #пример модельки, потом подставим
         api_key=api_key,
         messages=[
             {
@@ -106,8 +114,18 @@ async def llm_request(prompt: str, api_key: str):
             },
         ],
         temperature=0.25,
-        max_tokens=4000,
+        max_tokens=4000, #TODO: подумать как рассчитывать лимит токенов
     )
 
     return response.choices[0].message.content or ""
     # TODO: купить ключ api нейронки, установить его в .env
+
+async def _write_summary(
+    job_id: int,
+    content: str,
+    object_storage,
+) -> None:
+    await object_storage.put(
+        f"{job_id}.md",
+        content.encode("utf-8"),
+    )
