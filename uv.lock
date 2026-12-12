@@ -1229,6 +1229,7 @@ name = "lecture-assistant"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "faststream", extra = ["nats"] },
     { name = "litellm" },
     { name = "pydantic" },
 ]
@@ -1248,6 +1249,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "faststream", extras = ["nats"], specifier = ">=0.7.9" },
     { name = "litellm", specifier = ">=1.108.29" },
     { name = "pydantic", specifier = "==2.13.0" },
 ]

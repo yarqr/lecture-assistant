@@ -1,10 +1,10 @@
 import tempfile
 from pathlib import Path
-
 from typing import cast
 
 from faststream.nats.annotations import NatsBroker
 from litellm import acompletion
+from nats.js.object_store import ObjectStore
 
 from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
 
@@ -86,27 +86,27 @@ async def summarizing(lecture_event: LectureEvent, broker: NatsBroker) -> None:
 
         lecture_prompt = f"{PROMPT} \n {lecture_text}"
 
-        llm_api_response = await llm_request(lecture_prompt, "") # TODO: ключ из env
+        llm_api_response = await llm_request(lecture_prompt, "")  # TODO: ключ из env
 
-        await _write_summary(int(lecture_event.job_id), llm_api_response, object_storage)
-
-        await _update_lecture_status(
-            lecture_event, broker, LectureStatus.SUMMARIZED
+        await _write_summary(
+            int(lecture_event.job_id), llm_api_response, object_storage
         )
 
-        await broker.publish(lecture_event, "lecture.summarized", stream="lecture-events")
+        await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZED)
+
+        await broker.publish(
+            lecture_event, "lecture.summarized", stream="lecture-events"
+        )
 
 
 async def llm_request(prompt: str, api_key: str) -> str:
     response = await acompletion(
-        model="openai/gpt-4o", #пример модельки, потом подставим
+        model="openai/gpt-4o",  # пример модельки, потом подставим
         api_key=api_key,
         messages=[
             {
                 "role": "system",
-                "content": (
-                    f"{ROLE}"
-                ),
+                "content": (f"{ROLE}"),
             },
             {
                 "role": "user",
@@ -116,16 +116,17 @@ async def llm_request(prompt: str, api_key: str) -> str:
             },
         ],
         temperature=0.25,
-        max_tokens=4000, #TODO: подумать как рассчитывать лимит токенов / разбивать генерацию на чанки
+        max_tokens=4000,  # TODO: подумать как рассчитывать лимит токенов / разбивать генерацию на чанки
     )
 
     return response.choices[0].message.content or ""
     # TODO: купить ключ api нейронки, установить его в .env
 
+
 async def _write_summary(
     job_id: int,
     content: str,
-    object_storage,
+    object_storage: ObjectStore,
 ) -> None:
     await object_storage.put(
         f"{job_id}.md",
