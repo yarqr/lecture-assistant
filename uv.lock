@@ -1247,6 +1247,9 @@ dev = [
 summarizer = [
     { name = "faststream", extra = ["nats"] },
     { name = "litellm" },
+transcriber = [
+    { name = "faststream", extra = ["nats"] },
+    { name = "python-dotenv" },
 ]
 
 [package.metadata]
@@ -1267,6 +1270,9 @@ dev = [
 summarizer = [
     { name = "faststream", extras = ["nats"], specifier = ">=0.7.9" },
     { name = "litellm", specifier = ">=1.108.29" },
+transcriber = [
+    { name = "faststream", extras = ["nats"], specifier = ">=0.7.9" },
+    { name = "python-dotenv", specifier = ">=1.2.4" },
 ]
 
 [[package]]
