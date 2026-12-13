@@ -1,6 +1,7 @@
 import asyncio
 import os
 
+from dotenv import load_dotenv
 from faststream import FastStream
 from faststream.nats import NatsBroker, PullSub
 
@@ -8,6 +9,7 @@ from lecture_assistant.services.summarizer.workers import summarizing
 
 
 async def main() -> None:
+    load_dotenv()
     broker = NatsBroker(os.environ["NATS_DSN"])
     broker.subscriber(
         "lecture.transcribed",
