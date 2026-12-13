@@ -31,7 +31,6 @@ services:
       dockerfile: "deploy/summarizer.Dockerfile"
     depends_on:
       - nats
-      - bot
     volumes:
       - "../.env:/app/.env:ro"
 
