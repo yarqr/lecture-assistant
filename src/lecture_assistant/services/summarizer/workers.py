@@ -1,6 +1,7 @@
 import tempfile
 from pathlib import Path
 from typing import cast
+from uuid import UUID
 
 from faststream.nats.annotations import NatsBroker
 from litellm import acompletion
@@ -88,14 +89,14 @@ async def summarizing(lecture_event: LectureEvent, broker: NatsBroker) -> None:
 
         llm_api_response = await llm_request(lecture_prompt, "")  # TODO: ключ из env
 
-        await _write_summary(
-            int(lecture_event.job_id), llm_api_response, object_storage
+        summarized_lecture = await _write_summary(
+            lecture_event.job_id, llm_api_response, object_storage
         )
 
         await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZED)
 
         await broker.publish(
-            lecture_event, "lecture.summarized", stream="lecture-events"
+            summarized_lecture, "lecture.summarized", stream="lecture-events"
         )
 
 
@@ -124,11 +125,13 @@ async def llm_request(prompt: str, api_key: str) -> str:
 
 
 async def _write_summary(
-    job_id: int,
+    job_id: UUID,
     content: str,
     object_storage: ObjectStore,
-) -> None:
+) -> LectureEvent:
     await object_storage.put(
         f"{job_id}.md",
         content.encode("utf-8"),
     )
+
+    return LectureEvent(job_id=job_id, file_name=f"{job_id}.md")
