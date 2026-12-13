@@ -27,6 +27,10 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
+transcriber = [
+    "faststream[nats]>=0.7.9",
+    "python-dotenv>=1.2.4",
+]
 
 [tool.mypy]
 strict = true
