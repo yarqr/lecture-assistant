@@ -24,6 +24,16 @@ services:
       - nats
     volumes:
       - "../.env:/app/.env:ro"
+  summarizer:
+    restart: "always"
+    build:
+      context: ..
+      dockerfile: "deploy/summarizer.Dockerfile"
+    depends_on:
+      - nats
+      - bot
+    volumes:
+      - "../.env:/app/.env:ro"
 
 volumes:
   nats-data:
