@@ -72,9 +72,6 @@ async def get_transcription(operation_id: str) -> str:
 
                     await asyncio.sleep(2 ** (attempt + 1))
 
-                else:
-                    continue
-
                 if result["done"]:
                     if "error" in result:
                         raise RuntimeError(

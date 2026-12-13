@@ -1,11 +1,15 @@
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import boto3
-from mypy_boto3_s3.client import S3Client
+
+if TYPE_CHECKING:
+    from mypy_boto3_s3.client import S3Client
 
 
-def _client() -> S3Client:
+def _client() -> "S3Client":
+
     return boto3.client(
         service_name="s3",
         endpoint_url="https://storage.yandexcloud.net",
