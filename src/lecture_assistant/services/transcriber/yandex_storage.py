@@ -31,3 +31,20 @@ def upload_audio(file_path: Path, object_name: str) -> str:
     )
 
     return url
+
+
+def delete_audio(object_name: str) -> None:
+    s3 = boto3.client(
+        service_name="s3",
+        endpoint_url="https://storage.yandexcloud.net",
+        aws_access_key_id=os.environ["YANDEX_ACCESS_KEY_ID"],
+        aws_secret_access_key=os.environ["YANDEX_SECRET_ACCESS_KEY"],
+        region_name="ru-central1",
+    )
+
+    bucket_name = os.environ["YANDEX_BUCKET_NAME"]
+
+    s3.delete_object(
+        Bucket=bucket_name,
+        Key=object_name,
+    )

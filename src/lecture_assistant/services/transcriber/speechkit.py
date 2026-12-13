@@ -9,7 +9,7 @@ API_URL = "https://transcribe.api.cloud.yandex.net/speech/stt/v2/longRunningReco
 
 async def start_recognition(audio_url: str) -> str:
     headers = {
-        "Authorization": f"Api-Key {os.environ['YANDEX_API_KEY']}",
+        "Authorization": f"Api-Key {os.environ['STT_API_KEY']}",
         "x-folder-id": os.environ["YANDEX_FOLDER_ID"],
         "Content-Type": "application/json",
     }
@@ -45,7 +45,7 @@ OPERATION_URL = "https://operation.api.cloud.yandex.net/operations"
 
 async def get_transcription(operation_id: str) -> str:
     headers = {
-        "Authorization": f"Api-Key {os.environ['YANDEX_API_KEY']}",
+        "Authorization": f"Api-Key {os.environ['STT_API_KEY']}",
     }
 
     async with httpx.AsyncClient(timeout=30.0) as client:

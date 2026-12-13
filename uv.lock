@@ -1267,6 +1267,7 @@ bot = [
     { name = "python-dotenv" },
 ]
 dev = [
+    { name = "boto3-stubs", extra = ["s3"] },
     { name = "mypy" },
     { name = "pre-commit" },
     { name = "pytest-cov" },
@@ -1279,7 +1280,6 @@ summarizer = [
 ]
 transcriber = [
     { name = "boto3" },
-    { name = "boto3-stubs", extra = ["s3"] },
     { name = "faststream", extra = ["nats"] },
     { name = "httpx" },
     { name = "python-dotenv" },
@@ -1295,6 +1295,7 @@ bot = [
     { name = "python-dotenv", specifier = ">=1.2.4" },
 ]
 dev = [
+    { name = "boto3-stubs", extras = ["s3"], specifier = ">=1.44.23" },
     { name = "mypy", specifier = ">=2.4.1" },
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
@@ -1307,7 +1308,6 @@ summarizer = [
 ]
 transcriber = [
     { name = "boto3", specifier = ">=1.44.22" },
-    { name = "boto3-stubs", extras = ["s3"], specifier = ">=1.44.23" },
     { name = "faststream", extras = ["nats"], specifier = ">=0.7.9" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
