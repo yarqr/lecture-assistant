@@ -49,30 +49,47 @@ async def get_transcription(operation_id: str) -> str:
     }
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        while True:
-            response = await client.get(
-                f"{OPERATION_URL}/{operation_id}",
-                headers=headers,
-            )
-            response.raise_for_status()
+        async with asyncio.timeout(30 * 60):
+            while True:
+                for attempt in range(3):
+                    try:
+                        response = await client.get(
+                            f"{OPERATION_URL}/{operation_id}",
+                            headers=headers,
+                        )
 
-            result = response.json()
+                        if response.status_code >= 500:
+                            if attempt == 2:
+                                response.raise_for_status()
+                        else:
+                            response.raise_for_status()
+                            result = response.json()
+                            break
 
-            if result["done"]:
-                if "error" in result:
-                    raise RuntimeError(
-                        f"SpeechKit recognition failed: {result['error']}"
+                    except httpx.TransportError:
+                        if attempt == 2:
+                            raise
+
+                    await asyncio.sleep(2 ** (attempt + 1))
+
+                else:
+                    continue
+
+                if result["done"]:
+                    if "error" in result:
+                        raise RuntimeError(
+                            f"SpeechKit recognition failed: {result['error']}"
+                        )
+
+                    chunks = result.get("response", {}).get("chunks")
+
+                    if not chunks:
+                        raise RuntimeError("SpeechKit returned no transcription chunks")
+
+                    return "\n".join(
+                        chunk["alternatives"][0]["text"]
+                        for chunk in chunks
+                        if chunk.get("alternatives")
                     )
 
-                chunks = result.get("response", {}).get("chunks")
-
-                if not chunks:
-                    raise RuntimeError("SpeechKit returned no transcription chunks")
-
-                return "\n".join(
-                    chunk["alternatives"][0]["text"]
-                    for chunk in chunks
-                    if chunk.get("alternatives")
-                )
-
-            await asyncio.sleep(5)
+                await asyncio.sleep(5)

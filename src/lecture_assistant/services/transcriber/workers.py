@@ -76,11 +76,8 @@ async def transcribe_lecture(lecture_event: LectureEvent, broker: NatsBroker) ->
             mp3_object_name,
         )
 
-        try:
-            operation_id = await start_recognition(audio_url)
-            transcript = await get_transcription(operation_id)
-        finally:
-            await asyncio.to_thread(delete_audio, mp3_object_name)
+        operation_id = await start_recognition(audio_url)
+        transcript = await get_transcription(operation_id)
 
     file_name = f"{job_id}.txt"
     await object_storage.put(file_name, transcript.encode())
@@ -96,3 +93,5 @@ async def transcribe_lecture(lecture_event: LectureEvent, broker: NatsBroker) ->
     )
 
     await broker.publish(result_event, "lecture.transcribed", stream="lecture-events")
+
+    await asyncio.to_thread(delete_audio, mp3_object_name)
