@@ -1275,6 +1275,7 @@ dev = [
 summarizer = [
     { name = "faststream", extra = ["nats"] },
     { name = "litellm" },
+    { name = "python-dotenv" },
 ]
 transcriber = [
     { name = "boto3" },
@@ -1302,6 +1303,7 @@ dev = [
 summarizer = [
     { name = "faststream", extras = ["nats"], specifier = ">=0.7.9" },
     { name = "litellm", specifier = ">=1.108.29" },
+    { name = "python-dotenv", specifier = ">=1.2.4" },
 ]
 transcriber = [
     { name = "boto3", specifier = ">=1.44.22" },

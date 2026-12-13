@@ -30,6 +30,7 @@ dev = [
 summarizer = [
     "faststream[nats]>=0.7.9",
     "litellm>=1.108.29",
+    "python-dotenv>=1.2.4",
 ]
 transcriber = [
     "boto3>=1.44.22",
