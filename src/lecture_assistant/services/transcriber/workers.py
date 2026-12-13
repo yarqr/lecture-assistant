@@ -32,13 +32,9 @@ async def transcribe_lecture(lecture_event: LectureEvent, broker: NatsBroker) ->
         # TODO: транскрибация аудио
         transcript: str = ""
 
-        result_path = tmp_path / f"{job_id}.txt"
-        result_path.write_text(transcript, encoding="utf-8")
-
-        file_name = result_path.name
-
-        with result_path.open("rb") as txt_file:
-            await object_storage.put(file_name, txt_file)
+    file_name = f"{job_id}.txt"
+    
+    await object_storage.put(file_name, transcript.encode())
 
     lecture_info.status = LectureStatus.TRANSCRIBED
     await key_value.put(
