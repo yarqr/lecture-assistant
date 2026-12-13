@@ -1,3 +1,5 @@
+import asyncio
+import os
 import tempfile
 from pathlib import Path
 from typing import cast
@@ -5,6 +7,42 @@ from typing import cast
 from faststream.nats.annotations import NatsBroker
 
 from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
+from lecture_assistant.services.transcriber.speechkit import (
+    get_transcription,
+    start_recognition,
+)
+from lecture_assistant.services.transcriber.yandex_storage import (
+    delete_audio,
+    upload_audio,
+)
+
+
+async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
+    ffmpeg_path = os.environ["FFMPEG_PATH"]
+
+    process = await asyncio.create_subprocess_exec(
+        ffmpeg_path,
+        "-y",
+        "-i",
+        str(input_path),
+        "-vn",
+        "-codec:a",
+        "libmp3lame",
+        "-ac",
+        "1",
+        "-b:a",
+        "64k",
+        str(output_path),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+
+    _, stderr = await process.communicate()
+
+    if process.returncode != 0:
+        raise RuntimeError(
+            f"FFmpeg conversion failed: {stderr.decode(errors='replace')}"
+        )
 
 
 async def transcribe_lecture(lecture_event: LectureEvent, broker: NatsBroker) -> None:
@@ -29,8 +67,17 @@ async def transcribe_lecture(lecture_event: LectureEvent, broker: NatsBroker) ->
         with lecture_path.open("wb") as audio_file:
             await object_storage.get(lecture_event.file_name, audio_file)
 
-        # TODO: транскрибация аудио
-        transcript: str = ""
+        mp3_path = tmp_path / f"{lecture_path.stem}.mp3"
+        await convert_audio_to_mp3(lecture_path, mp3_path)
+        mp3_object_name = f"{job_id}.mp3"
+        audio_url = await asyncio.to_thread(
+            upload_audio,
+            mp3_path,
+            mp3_object_name,
+        )
+
+        operation_id = await start_recognition(audio_url)
+        transcript = await get_transcription(operation_id)
 
     file_name = f"{job_id}.txt"
     await object_storage.put(file_name, transcript.encode())
@@ -46,3 +93,5 @@ async def transcribe_lecture(lecture_event: LectureEvent, broker: NatsBroker) ->
     )
 
     await broker.publish(result_event, "lecture.transcribed", stream="lecture-events")
+
+    await asyncio.to_thread(delete_audio, mp3_object_name)
