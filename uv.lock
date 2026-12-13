@@ -1229,8 +1229,6 @@ name = "lecture-assistant"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "faststream", extra = ["nats"] },
-    { name = "litellm" },
     { name = "pydantic" },
 ]
 
@@ -1246,13 +1244,13 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+summarizer = [
+    { name = "faststream", extra = ["nats"] },
+    { name = "litellm" },
+]
 
 [package.metadata]
-requires-dist = [
-    { name = "faststream", extras = ["nats"], specifier = ">=0.7.9" },
-    { name = "litellm", specifier = ">=1.108.29" },
-    { name = "pydantic", specifier = "==2.13.0" },
-]
+requires-dist = [{ name = "pydantic", specifier = "==2.13.0" }]
 
 [package.metadata.requires-dev]
 bot = [
@@ -1265,6 +1263,10 @@ dev = [
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "ruff", specifier = ">=0.17.6" },
+]
+summarizer = [
+    { name = "faststream", extras = ["nats"], specifier = ">=0.7.9" },
+    { name = "litellm", specifier = ">=1.108.29" },
 ]
 
 [[package]]

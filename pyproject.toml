@@ -8,8 +8,6 @@ authors = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "faststream[nats]>=0.7.9",
-    "litellm>=1.108.29",
     "pydantic==2.13.0",
 ]
 
@@ -28,6 +26,10 @@ dev = [
     "pre-commit>=4.7.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+]
+summarizer = [
+    "faststream[nats]>=0.7.9",
+    "litellm>=1.108.29",
 ]
 
 [tool.mypy]

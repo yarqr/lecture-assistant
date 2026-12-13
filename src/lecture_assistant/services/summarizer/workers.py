@@ -1,5 +1,4 @@
-import tempfile
-from pathlib import Path
+from io import BytesIO
 from typing import cast
 from uuid import UUID
 
@@ -16,10 +15,10 @@ ROLE: str = """
 """
 
 PROMPT: str = """
-    Ниже переведена транскрибция лекции. До начала работы определи предмет лекции, 
+    Ниже переведена транскрибция лекции. До начала работы определи предмет лекции,
     полностю погрузись в него
     Твоя задача - составить
-    конспект в виде разметки (не файла!) в формате markdown (.md), 
+    конспект в виде разметки (не файла!) в формате markdown (.md),
     охватывающий всю лекцию, по следующим правилам:
     1) Исправляй возможные орфографические ошибки транскрибции
     2) Убирай информацию, не относящуюся к предмету лекции, например:
@@ -31,18 +30,18 @@ PROMPT: str = """
         понятие1, характеристика
         понятие2, характеристика
         и т.д.
-       Нужно скомпоновать это в таблицу с заголовком 
-    5) Если видишь описание свойств объекта/понятия, 
+       Нужно скомпоновать это в таблицу с заголовком
+    5) Если видишь описание свойств объекта/понятия,
         оформляй в виде нумерованного/ненумерованного списка
     6) Если видишь в тексте описание последовательности действий, к примеру:
         сначала происходит действие1, затем действие2, если выполняется условие, то действие3,
         если нет, то действие4
-       Нужно представить это в виде mermaid-диаграммы 
+       Нужно представить это в виде mermaid-диаграммы
     7) Внимательно проверяй текст на наличие формул или словесного описания этих формул,
         каждый элемент формулы должен быть обязательно в виде буквы, соответствующей этому элементу
         в науке, к которой относится эта лекция
         затем ОБЯЗАТЕЛЬНО оформляй их в формате LaTeX
-    8) Внимательно проверяй текст на наличие конструкций формата (вопрос - ответ), очень важно 
+    8) Внимательно проверяй текст на наличие конструкций формата (вопрос - ответ), очень важно
         отловить вопросы студентов и ответы преподавателя на них. Такие конструкции оформляй в
         виде цитат
     9) Абсолютно все определения должны быть переданы в полном объеме со всеми деталями, оформлены
@@ -67,37 +66,34 @@ async def _update_lecture_status(
 
 async def summarizing(lecture_event: LectureEvent, broker: NatsBroker) -> None:
     await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZING)
+
     object_storage = await broker.object_storage("lecture-files", declare=False)
-    with tempfile.TemporaryDirectory() as tmp:
-        lecture_path = Path(tmp) / f"{lecture_event.job_id}.txt"
 
-        with lecture_path.open("wb") as text_file:
-            await object_storage.get(
-                f"{lecture_event.job_id}.txt",
-                text_file,
-            )
+    buffer = BytesIO()
 
-        prompt_parts = []
+    await object_storage.get(
+        f"{lecture_event.job_id}.txt",
+        buffer,
+    )
 
-        with lecture_path.open("r", encoding="utf-8") as text_file:
-            while chunk := text_file.read(10_000):
-                prompt_parts.append(chunk)
+    lecture_text = buffer.getvalue().decode("utf-8")
+    lecture_prompt = f"{PROMPT}\n{lecture_text}"
 
-        lecture_text = "".join(prompt_parts)
+    llm_api_response = await llm_request(lecture_prompt, "")
 
-        lecture_prompt = f"{PROMPT} \n {lecture_text}"
+    summarized_lecture = await _write_summary(
+        lecture_event.job_id,
+        llm_api_response,
+        object_storage,
+    )
 
-        llm_api_response = await llm_request(lecture_prompt, "")  # TODO: ключ из env
+    await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZED)
 
-        summarized_lecture = await _write_summary(
-            lecture_event.job_id, llm_api_response, object_storage
-        )
-
-        await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZED)
-
-        await broker.publish(
-            summarized_lecture, "lecture.summarized", stream="lecture-events"
-        )
+    await broker.publish(
+        summarized_lecture,
+        "lecture.summarized",
+        stream="lecture-events",
+    )
 
 
 async def llm_request(prompt: str, api_key: str) -> str:
@@ -107,7 +103,7 @@ async def llm_request(prompt: str, api_key: str) -> str:
         messages=[
             {
                 "role": "system",
-                "content": (f"{ROLE}"),
+                "content": f"{ROLE}",
             },
             {
                 "role": "user",
