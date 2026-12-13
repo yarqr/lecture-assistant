@@ -17,7 +17,6 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/app/.venv/bin:$PATH" \
     PYTHONPATH=/app/src \
-    FFMPEG_PATH=/usr/local/bin/ffmpeg
 
 COPY --from=mwader/static-ffmpeg:9.1 /ffmpeg /ffprobe /usr/local/bin/
 COPY --from=base /app/.venv .venv/
