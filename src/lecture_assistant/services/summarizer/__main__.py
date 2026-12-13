@@ -14,6 +14,7 @@ async def main() -> None:
     broker = NatsBroker(os.environ["NATS_DSN"])
     broker.context.set_global("llm_api_key", os.environ["LLM_API_KEY"])
     broker.context.set_global("llm_model", os.environ["LLM_MODEL"])
+    broker.context.set_global("llm_url", os.environ["LLM_URL"])
 
     broker.subscriber(
         "lecture.transcribed",
