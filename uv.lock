@@ -3,9 +3,7 @@ revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
-    "python_full_version == '3.14.*'",
-    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten'",
-    "(python_full_version < '3.14' and sys_platform != 'emscripten') or (python_full_version < '3.12' and sys_platform == 'emscripten')",
+    "python_full_version < '3.15'",
 ]
 
 [[package]]
@@ -1248,6 +1246,10 @@ summarizer = [
     { name = "faststream", extra = ["nats"] },
     { name = "litellm" },
 ]
+transcriber = [
+    { name = "faststream", extra = ["nats"] },
+    { name = "python-dotenv" },
+]
 
 [package.metadata]
 requires-dist = [{ name = "pydantic", specifier = "==2.13.0" }]
@@ -1267,6 +1269,10 @@ dev = [
 summarizer = [
     { name = "faststream", extras = ["nats"], specifier = ">=0.7.9" },
     { name = "litellm", specifier = ">=1.108.29" },
+]
+transcriber = [
+    { name = "faststream", extras = ["nats"], specifier = ">=0.7.9" },
+    { name = "python-dotenv", specifier = ">=1.2.4" },
 ]
 
 [[package]]
