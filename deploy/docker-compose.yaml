@@ -33,6 +33,16 @@ services:
       - nats
     volumes:
       - "../.env:/app/.env:ro"
+  transcriber:
+    restart: "always"
+    build:
+      context: ..
+      dockerfile: "deploy/transcriber.Dockerfile"
+    depends_on:
+      - nats
+    volumes:
+      - "../.env:/app/.env:ro"
+
 
 volumes:
   nats-data:
