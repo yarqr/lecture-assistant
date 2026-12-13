@@ -1,3 +1,4 @@
+import asyncio
 import os
 
 from faststream import FastStream
@@ -18,3 +19,7 @@ async def main() -> None:
     app = FastStream(broker)
 
     await app.run()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
