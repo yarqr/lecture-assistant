@@ -3,7 +3,8 @@ import os
 
 from dotenv import load_dotenv
 from faststream import FastStream
-from faststream.nats import NatsBroker, PullSub
+from faststream.nats import PullSub
+from faststream.nats.annotations import NatsBroker
 
 from lecture_assistant.core.models import LectureEvent
 from lecture_assistant.services.summarizer.workers import summarizing
