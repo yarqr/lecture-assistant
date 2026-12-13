@@ -1,7 +1,8 @@
 from io import BytesIO
-from typing import cast
+from typing import Annotated, cast
 from uuid import UUID
 
+from faststream import Context
 from faststream.nats.annotations import NatsBroker
 from litellm import acompletion
 from nats.js.object_store import ObjectStore
@@ -64,7 +65,11 @@ async def _update_lecture_status(
     )
 
 
-async def summarizing(lecture_event: LectureEvent, broker: NatsBroker) -> None:
+async def summarizing(
+    lecture_event: LectureEvent,
+    broker: NatsBroker,
+    llm_api_key: Annotated[str, Context("llm_api_key")],
+) -> None:
     await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZING)
 
     object_storage = await broker.object_storage("lecture-files", declare=False)
@@ -79,7 +84,7 @@ async def summarizing(lecture_event: LectureEvent, broker: NatsBroker) -> None:
     lecture_text = buffer.getvalue().decode("utf-8")
     lecture_prompt = f"{PROMPT}\n{lecture_text}"
 
-    llm_api_response = await llm_request(lecture_prompt, "")
+    llm_api_response = await llm_request(lecture_prompt, llm_api_key)
 
     summarized_lecture = await _write_summary(
         lecture_event.job_id,
@@ -115,7 +120,6 @@ async def llm_request(prompt: str, api_key: str) -> str:
     )
 
     return response.choices[0].message.content or ""
-    # TODO: купить ключ api нейронки, установить его в .env
 
 
 async def _write_summary(
