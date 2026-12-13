@@ -69,6 +69,7 @@ async def summarizing(
     lecture_event: LectureEvent,
     broker: NatsBroker,
     llm_api_key: Annotated[str, Context("llm_api_key")],
+    llm_model: Annotated[str, Context("llm_model")],
 ) -> None:
     await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZING)
 
@@ -84,7 +85,7 @@ async def summarizing(
     lecture_text = buffer.getvalue().decode("utf-8")
     lecture_prompt = f"{PROMPT}\n{lecture_text}"
 
-    llm_api_response = await llm_request(lecture_prompt, llm_api_key)
+    llm_api_response = await llm_request(lecture_prompt, llm_api_key, llm_model)
 
     summarized_lecture = await _write_summary(
         lecture_event.job_id,
@@ -101,9 +102,9 @@ async def summarizing(
     )
 
 
-async def llm_request(prompt: str, api_key: str) -> str:
+async def llm_request(prompt: str, api_key: str, model: str) -> str:
     response = await acompletion(
-        model="openai/gpt-4o",  # пример модельки, потом подставим
+        model=model,
         api_key=api_key,
         messages=[
             {
