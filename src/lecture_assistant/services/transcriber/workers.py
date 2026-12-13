@@ -11,7 +11,7 @@ async def transcribe_lecture(lecture_event: LectureEvent, broker: NatsBroker) ->
     job_id = lecture_event.job_id
     key_value = await broker.key_value("lecture-info", declare=False)
 
-    entry = await key_value.get(str(lecture_event.job_id))
+    entry = await key_value.get(str(job_id))
     lecture_info = LectureInfo.model_validate_json(cast(bytes, entry.value))
 
     lecture_info.status = LectureStatus.TRANSCRIBING

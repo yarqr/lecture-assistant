@@ -655,7 +655,6 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },
-    { name = "python-dotenv" },
 ]
 
 [package.dev-dependencies]
@@ -670,12 +669,13 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+transcriber = [
+    { name = "faststream", extra = ["nats"] },
+    { name = "python-dotenv" },
+]
 
 [package.metadata]
-requires-dist = [
-    { name = "pydantic", specifier = "==2.13.0" },
-    { name = "python-dotenv", specifier = ">=1.2.4" },
-]
+requires-dist = [{ name = "pydantic", specifier = "==2.13.0" }]
 
 [package.metadata.requires-dev]
 bot = [
@@ -688,6 +688,10 @@ dev = [
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "ruff", specifier = ">=0.17.6" },
+]
+transcriber = [
+    { name = "faststream", extras = ["nats"], specifier = ">=0.7.9" },
+    { name = "python-dotenv", specifier = ">=1.2.4" },
 ]
 
 [[package]]
