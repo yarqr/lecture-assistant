@@ -1,7 +1,8 @@
 from io import BytesIO
-from typing import cast
+from typing import Annotated, cast
 from uuid import UUID
 
+from faststream import Context
 from faststream.nats.annotations import NatsBroker
 from litellm import acompletion
 from nats.js.object_store import ObjectStore
@@ -65,7 +66,9 @@ async def _update_lecture_status(
 
 
 async def summarizing(
-    lecture_event: LectureEvent, broker: NatsBroker, llm_api_key: str
+    lecture_event: LectureEvent,
+    broker: NatsBroker,
+    llm_api_key: Annotated[str, Context("llm_api_key")],
 ) -> None:
     await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZING)
 
