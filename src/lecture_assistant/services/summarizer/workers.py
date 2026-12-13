@@ -164,6 +164,9 @@ async def _update_lecture_status(
     await key_value.put(
         str(lecture_event.job_id), lecture_info.model_dump_json().encode()
     )
+    await broker.publish(
+        lecture_event, "lecture.update_status", stream="lecture-events"
+    )
 
 
 async def summarizing(
