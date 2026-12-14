@@ -229,8 +229,13 @@ async def llm_request(prompt: str, api_key: str, model: str, base_url: str) -> s
             },
         ],
     )
-
-    return response.choices[0].message.content or ""
+    choice = response.choices[0]
+    if choice.finish_reason == "length":
+        raise RuntimeError("Конспект обрезан по длине")
+    content = (choice.message.content or "").strip()
+    if not content:
+        raise RuntimeError("Конспект пуст")
+    return content
 
 
 async def _write_summary(
