@@ -1,8 +1,10 @@
 import asyncio
 import tempfile
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from aiogram import Bot
 from aiogram.types import Downloadable, Message
@@ -21,6 +23,24 @@ JOB_STARTED_TEXT = """
 
 async def cmd_start(msg: Message) -> None:
     await msg.answer(START_MESSAGE_TEXT)
+
+
+@asynccontextmanager
+async def _handle_lecture_failure(
+    broker: NatsBroker, job_id: UUID, lecture_info: LectureInfo
+) -> AsyncIterator[None]:
+    try:
+        yield
+    except Exception:
+        lecture_info.status = LectureStatus.FAILED
+        key_value = await broker.key_value("lecture-info", declare=False)
+        await key_value.put(str(job_id), lecture_info.model_dump_json().encode())
+        await broker.publish(
+            LectureEvent(job_id=job_id, file_name=""),
+            "lecture.failed",
+            stream="lecture-events",
+        )
+        raise
 
 
 async def _ffmpeg_process(
@@ -63,46 +83,39 @@ async def _upload_media(
     key_value = await broker.key_value("lecture-info", declare=False)
     object_storage = await broker.object_storage("lecture-files", declare=False)
 
-    with tempfile.TemporaryDirectory() as temp_dir:
-        result_path = Path(temp_dir) / f"{job_id}{file_extension}"
-        file_name = result_path.name
-        lecture_event = LectureEvent(job_id=job_id, file_name=file_name)
+    async with _handle_lecture_failure(broker, job_id, final_lecture_info):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            result_path = Path(temp_dir) / f"{job_id}{file_extension}"
+            file_name = result_path.name
+            lecture_event = LectureEvent(job_id=job_id, file_name=file_name)
 
-        if not ffmpeg_required:
-            await bot.download(file_id, result_path)
-        else:
-            original_path = Path(temp_dir) / "original"
-            await bot.download(file_id, original_path)
+            if not ffmpeg_required:
+                await bot.download(file_id, result_path)
+            else:
+                original_path = Path(temp_dir) / "original"
+                await bot.download(file_id, original_path)
 
-            async with ffmpeg_semaphore:
-                ffmpeg_return_code = await _ffmpeg_process(
-                    ffmpeg_path, original_path, result_path
-                )
-                if (
-                    ffmpeg_return_code != 0
-                    or not result_path.exists()
-                    or result_path.stat().st_size == 0
-                ):
-                    final_lecture_info.status = LectureStatus.FAILED
-                    await key_value.put(
-                        str(job_id), final_lecture_info.model_dump_json().encode()
+                async with ffmpeg_semaphore:
+                    ffmpeg_return_code = await _ffmpeg_process(
+                        ffmpeg_path, original_path, result_path
                     )
+                    if (
+                        ffmpeg_return_code != 0
+                        or not result_path.exists()
+                        or result_path.stat().st_size == 0
+                    ):
+                        raise RuntimeError("FFmpeg process failed")
 
-                    await broker.publish(
-                        lecture_event, "lecture.failed", stream="lecture-events"
-                    )
-                    raise RuntimeError("FFmpeg process failed")
+            with result_path.open("rb") as audio_file:
+                await object_storage.put(file_name, audio_file)
 
-        with result_path.open("rb") as audio_file:
-            await object_storage.put(file_name, audio_file)
+        await key_value.put(str(job_id), final_lecture_info.model_dump_json().encode())
 
-    await key_value.put(str(job_id), final_lecture_info.model_dump_json().encode())
-
-    await broker.publish(
-        lecture_event,
-        "lecture.uploaded",
-        stream="lecture-events",
-    )
+        await broker.publish(
+            lecture_event,
+            "lecture.uploaded",
+            stream="lecture-events",
+        )
 
 
 async def handle_media(
