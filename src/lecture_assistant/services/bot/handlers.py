@@ -1,10 +1,8 @@
 import asyncio
 import tempfile
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import cast
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from aiogram import Bot
 from aiogram.types import Downloadable, Message
@@ -12,6 +10,7 @@ from faststream.nats import NatsBroker
 
 from lecture_assistant.core.background_runner import BackgroundRunner
 from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
+from lecture_assistant.infrastructure.utils import report_lecture_failure
 
 START_MESSAGE_TEXT = """
 👋 Привет! Отправь мне аудио/видео лекции в любом формате:
@@ -23,24 +22,6 @@ JOB_STARTED_TEXT = """
 
 async def cmd_start(msg: Message) -> None:
     await msg.answer(START_MESSAGE_TEXT)
-
-
-@asynccontextmanager
-async def _handle_lecture_failure(
-    broker: NatsBroker, job_id: UUID, lecture_info: LectureInfo
-) -> AsyncIterator[None]:
-    try:
-        yield
-    except Exception:
-        lecture_info.status = LectureStatus.FAILED
-        key_value = await broker.key_value("lecture-info", declare=False)
-        await key_value.put(str(job_id), lecture_info.model_dump_json().encode())
-        await broker.publish(
-            LectureEvent(job_id=job_id, file_name=""),
-            "lecture.failed",
-            stream="lecture-events",
-        )
-        raise
 
 
 async def _ffmpeg_process(
@@ -80,7 +61,7 @@ async def _upload_media(
     )
     file_extension = ".mka" if ffmpeg_required else ".unifiedaudio"
 
-    async with _handle_lecture_failure(broker, job_id, final_lecture_info):
+    async with report_lecture_failure(broker, job_id, final_lecture_info):
         key_value = await broker.key_value("lecture-info", declare=False)
         object_storage = await broker.object_storage("lecture-files", declare=False)
 
