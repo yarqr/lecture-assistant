@@ -8,6 +8,7 @@ from litellm import acompletion
 from nats.js.object_store import ObjectStore
 
 from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
+from lecture_assistant.infrastructure.utils import report_lecture_failure
 
 ROLE: str = """
 Ты — профессиональный научный редактор, специализирующийся на создании учебных конспектов.
@@ -156,7 +157,7 @@ PROMPT: str = """
 
 async def _update_lecture_status(
     lecture_event: LectureEvent, broker: NatsBroker, status: LectureStatus
-) -> None:
+) -> LectureInfo:
     key_value = await broker.key_value("lecture-info", declare=False)
     entry = await key_value.get(str(lecture_event.job_id))
     lecture_info = LectureInfo.model_validate_json(cast(bytes, entry.value))
@@ -164,6 +165,7 @@ async def _update_lecture_status(
     await key_value.put(
         str(lecture_event.job_id), lecture_info.model_dump_json().encode()
     )
+    return lecture_info
 
 
 async def summarizing(
@@ -173,40 +175,39 @@ async def summarizing(
     llm_model: Annotated[str, Context("llm_model")],
     llm_url: Annotated[str, Context("llm_url")],
 ) -> None:
-    await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZING)
+    lecture_info = await _update_lecture_status(
+        lecture_event, broker, LectureStatus.SUMMARIZING
+    )
     await broker.publish(
         lecture_event, "lecture.update_status", stream="lecture-events"
     )
 
-    object_storage = await broker.object_storage("lecture-files", declare=False)
+    async with report_lecture_failure(broker, lecture_event.job_id, lecture_info):
+        object_storage = await broker.object_storage("lecture-files", declare=False)
 
-    buffer = BytesIO()
+        buffer = BytesIO()
+        await object_storage.get(f"{lecture_event.job_id}.txt", buffer)
 
-    await object_storage.get(
-        f"{lecture_event.job_id}.txt",
-        buffer,
-    )
+        lecture_text = buffer.getvalue().decode("utf-8")
+        lecture_prompt = f"{PROMPT}\n{lecture_text}"
 
-    lecture_text = buffer.getvalue().decode("utf-8")
-    lecture_prompt = f"{PROMPT}\n{lecture_text}"
+        llm_api_response = await llm_request(
+            lecture_prompt, llm_api_key, llm_model, llm_url
+        )
 
-    llm_api_response = await llm_request(
-        lecture_prompt, llm_api_key, llm_model, llm_url
-    )
+        summarized_lecture = await _write_summary(
+            lecture_event.job_id,
+            llm_api_response,
+            object_storage,
+        )
 
-    summarized_lecture = await _write_summary(
-        lecture_event.job_id,
-        llm_api_response,
-        object_storage,
-    )
+        await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZED)
 
-    await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZED)
-
-    await broker.publish(
-        summarized_lecture,
-        "lecture.summarized",
-        stream="lecture-events",
-    )
+        await broker.publish(
+            summarized_lecture,
+            "lecture.summarized",
+            stream="lecture-events",
+        )
 
 
 async def llm_request(prompt: str, api_key: str, model: str, base_url: str) -> str:
@@ -225,8 +226,13 @@ async def llm_request(prompt: str, api_key: str, model: str, base_url: str) -> s
             },
         ],
     )
-
-    return response.choices[0].message.content or ""
+    choice = response.choices[0]
+    if choice.finish_reason == "length":
+        raise RuntimeError("Lecture was cut")
+    content = (choice.message.content or "").strip()
+    if not content:
+        raise RuntimeError("Lecture is empty")
+    return content
 
 
 async def _write_summary(
