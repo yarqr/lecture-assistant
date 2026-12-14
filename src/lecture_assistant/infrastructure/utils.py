@@ -1,8 +1,9 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from uuid import UUID
 
-from faststream.nats import NatsBroker
+from faststream.nats import NatsBroker, NatsMessage
 
 from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
 
@@ -23,3 +24,21 @@ async def report_lecture_failure(
             stream="lecture-events",
         )
         raise
+
+
+async def _send_in_progress(msg: NatsMessage, delay: int) -> None:
+    while True:
+        await asyncio.sleep(delay)
+        await msg.in_progress()
+
+
+@asynccontextmanager
+async def keep_lecture_process_alive(
+    msg: NatsMessage,
+    delay: int = 10,
+) -> AsyncIterator[None]:
+    task = asyncio.create_task(_send_in_progress(msg, delay))
+    try:
+        yield
+    finally:
+        task.cancel()

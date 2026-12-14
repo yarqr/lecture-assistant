@@ -3,12 +3,16 @@ from typing import Annotated, cast
 from uuid import UUID
 
 from faststream import Context
+from faststream.nats import NatsMessage
 from faststream.nats.annotations import NatsBroker
 from litellm import acompletion
 from nats.js.object_store import ObjectStore
 
 from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
-from lecture_assistant.infrastructure.utils import report_lecture_failure
+from lecture_assistant.infrastructure.utils import (
+    keep_lecture_process_alive,
+    report_lecture_failure,
+)
 
 ROLE: str = """
 Ты — профессиональный научный редактор, специализирующийся на создании учебных конспектов.
@@ -171,6 +175,7 @@ async def _update_lecture_status(
 async def summarizing(
     lecture_event: LectureEvent,
     broker: NatsBroker,
+    msg: NatsMessage,
     llm_api_key: Annotated[str, Context("llm_api_key")],
     llm_model: Annotated[str, Context("llm_model")],
     llm_url: Annotated[str, Context("llm_url")],
@@ -182,7 +187,10 @@ async def summarizing(
         lecture_event, "lecture.update_status", stream="lecture-events"
     )
 
-    async with report_lecture_failure(broker, lecture_event.job_id, lecture_info):
+    async with (
+        report_lecture_failure(broker, lecture_event.job_id, lecture_info),
+        keep_lecture_process_alive(msg),
+    ):
         object_storage = await broker.object_storage("lecture-files", declare=False)
 
         buffer = BytesIO()
