@@ -165,9 +165,6 @@ async def _update_lecture_status(
     await key_value.put(
         str(lecture_event.job_id), lecture_info.model_dump_json().encode()
     )
-    await broker.publish(
-        lecture_event, "lecture.update_status", stream="lecture-events"
-    )
     return lecture_info
 
 
@@ -231,10 +228,10 @@ async def llm_request(prompt: str, api_key: str, model: str, base_url: str) -> s
     )
     choice = response.choices[0]
     if choice.finish_reason == "length":
-        raise RuntimeError("Конспект обрезан по длине")
+        raise RuntimeError("Lecture was cut")
     content = (choice.message.content or "").strip()
     if not content:
-        raise RuntimeError("Конспект пуст")
+        raise RuntimeError("Lecture is empty")
     return content
 
 
