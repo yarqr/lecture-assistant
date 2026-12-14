@@ -19,7 +19,6 @@ build-backend = "uv_build"
 bot = [
     "aiogram==3.31.0",
     "faststream[nats]>=0.7.9",
-    "python-dotenv>=1.2.4",
 ]
 dev = [
     "boto3-stubs[s3]>=1.44.23",
@@ -31,13 +30,11 @@ dev = [
 summarizer = [
     "faststream[nats]>=0.7.9",
     "litellm>=1.108.29",
-    "python-dotenv>=1.2.4",
 ]
 transcriber = [
     "boto3>=1.44.22",
     "faststream[nats]>=0.7.9",
     "httpx>=0.29.0",
-    "python-dotenv>=1.2.4",
 ]
 
 [tool.mypy]

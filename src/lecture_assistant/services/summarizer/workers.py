@@ -177,6 +177,9 @@ async def summarizing(
     llm_url: Annotated[str, Context("llm_url")],
 ) -> None:
     await _update_lecture_status(lecture_event, broker, LectureStatus.SUMMARIZING)
+    await broker.publish(
+        lecture_event, "lecture.update_status", stream="lecture-events"
+    )
 
     object_storage = await broker.object_storage("lecture-files", declare=False)
 

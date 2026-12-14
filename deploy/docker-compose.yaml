@@ -22,8 +22,7 @@ services:
       dockerfile: "deploy/bot.Dockerfile"
     depends_on:
       - nats
-    volumes:
-      - "../.env:/app/.env:ro"
+    env_file: "../.env"
   summarizer:
     restart: "always"
     build:
@@ -31,8 +30,7 @@ services:
       dockerfile: "deploy/summarizer.Dockerfile"
     depends_on:
       - nats
-    volumes:
-      - "../.env:/app/.env:ro"
+    env_file: "../.env"
   transcriber:
     restart: "always"
     build:
@@ -40,8 +38,7 @@ services:
       dockerfile: "deploy/transcriber.Dockerfile"
     depends_on:
       - nats
-    volumes:
-      - "../.env:/app/.env:ro"
+    env_file: "../.env"
 
 
 volumes:
