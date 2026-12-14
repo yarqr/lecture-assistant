@@ -80,10 +80,10 @@ async def _upload_media(
     )
     file_extension = ".mka" if ffmpeg_required else ".unifiedaudio"
 
-    key_value = await broker.key_value("lecture-info", declare=False)
-    object_storage = await broker.object_storage("lecture-files", declare=False)
-
     async with _handle_lecture_failure(broker, job_id, final_lecture_info):
+        key_value = await broker.key_value("lecture-info", declare=False)
+        object_storage = await broker.object_storage("lecture-files", declare=False)
+
         with tempfile.TemporaryDirectory() as temp_dir:
             result_path = Path(temp_dir) / f"{job_id}{file_extension}"
             file_name = result_path.name
