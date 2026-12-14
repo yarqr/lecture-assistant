@@ -1,7 +1,6 @@
 import asyncio
 import os
 
-from dotenv import load_dotenv
 from faststream import FastStream
 from faststream.nats import NatsBroker, PullSub
 from nats.js.api import ConsumerConfig
@@ -10,8 +9,6 @@ from lecture_assistant.services.transcriber.workers import transcribe_lecture
 
 
 async def main() -> None:
-    load_dotenv()
-
     broker = NatsBroker(os.environ["NATS_DSN"])
     app = FastStream(broker)
 
