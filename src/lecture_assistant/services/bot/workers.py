@@ -8,6 +8,7 @@ from faststream import Context
 from faststream.nats.annotations import NatsBroker
 
 from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
+from lecture_assistant.infrastructure.utils import report_lecture_failure
 
 
 async def update_lecture_status(
@@ -36,20 +37,23 @@ async def send_lecture(
     lecture_event: LectureEvent, broker: NatsBroker, bot: Annotated[Bot, Context("bot")]
 ) -> None:
     key_value = await broker.key_value("lecture-info", declare=False)
-    object_storage = await broker.object_storage("lecture-files", declare=False)
 
     entry = await key_value.get(str(lecture_event.job_id))
     lecture_info = LectureInfo.model_validate_json(cast(bytes, entry.value))
 
-    with tempfile.TemporaryDirectory() as tmp:
-        lecture_path = Path(tmp) / lecture_event.file_name
-        with lecture_path.open("wb") as audio_file:
-            await object_storage.get(lecture_event.file_name, audio_file)
+    async with report_lecture_failure(broker, lecture_event.job_id, lecture_info):
+        object_storage = await broker.object_storage("lecture-files", declare=False)
+        with tempfile.TemporaryDirectory() as tmp:
+            lecture_path = Path(tmp) / lecture_event.file_name
+            with lecture_path.open("wb") as audio_file:
+                await object_storage.get(lecture_event.file_name, audio_file)
 
-        await bot.send_document(
-            lecture_info.chat_id,
-            FSInputFile(lecture_path, f"lecture{Path(lecture_event.file_name).suffix}"),
-        )
+            await bot.send_document(
+                lecture_info.chat_id,
+                FSInputFile(
+                    lecture_path, f"lecture{Path(lecture_event.file_name).suffix}"
+                ),
+            )
 
     lecture_info.status = LectureStatus.COMPLETED
     await key_value.put(

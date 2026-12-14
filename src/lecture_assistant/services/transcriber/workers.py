@@ -56,6 +56,9 @@ async def transcribe_lecture(lecture_event: LectureEvent, broker: NatsBroker) ->
     await key_value.put(
         str(lecture_event.job_id), lecture_info.model_dump_json().encode()
     )
+    await broker.publish(
+        lecture_event, "lecture.update_status", stream="lecture-events"
+    )
 
     object_storage = await broker.object_storage("lecture-files", declare=False)
 

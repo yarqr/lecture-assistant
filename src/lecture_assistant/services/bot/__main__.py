@@ -5,7 +5,6 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.enums import ChatType
 from aiogram.filters import CommandStart
 from aiogram.types import BotCommand
-from dotenv import load_dotenv
 from faststream import FastStream
 from faststream.nats import NatsBroker, PullSub
 
@@ -15,8 +14,6 @@ from lecture_assistant.services.bot.workers import send_lecture, update_lecture_
 
 
 async def main() -> None:
-    load_dotenv()
-
     bot = Bot(os.environ["BOT_TOKEN"])
     dp = Dispatcher()
 

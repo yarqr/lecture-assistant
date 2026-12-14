@@ -1,7 +1,6 @@
 import asyncio
 import os
 
-from dotenv import load_dotenv
 from faststream import FastStream
 from faststream.nats import NatsBroker, PullSub
 
@@ -9,8 +8,6 @@ from lecture_assistant.services.summarizer.workers import summarizing
 
 
 async def main() -> None:
-    load_dotenv()
-
     broker = NatsBroker(os.environ["NATS_DSN"])
     broker.context.set_global("llm_api_key", os.environ["LLM_API_KEY"])
     broker.context.set_global("llm_model", os.environ["LLM_MODEL"])
