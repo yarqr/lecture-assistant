@@ -2,10 +2,10 @@ from io import BytesIO
 from typing import Annotated, cast
 from uuid import UUID
 
+import aiohttp
 from faststream import Context
 from faststream.nats import NatsMessage
 from faststream.nats.annotations import NatsBroker
-from litellm import acompletion
 from nats.js.object_store import ObjectStore
 
 from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStatus
@@ -219,27 +219,37 @@ async def summarizing(
 
 
 async def llm_request(prompt: str, api_key: str, model: str, base_url: str) -> str:
-    response = await acompletion(
-        model=model,
-        api_base=base_url,
-        api_key=api_key,
-        messages=[
-            {
-                "role": "system",
-                "content": ROLE,
+    timeout = aiohttp.ClientTimeout(total=900, connect=10)
+
+    async with (
+        aiohttp.ClientSession(timeout=timeout) as client,
+        client.post(
+            f"{base_url.rstrip('/')}/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": ROLE},
+                    {"role": "user", "content": prompt},
+                ],
             },
-            {
-                "role": "user",
-                "content": prompt,
-            },
-        ],
-    )
-    choice = response.choices[0]
-    if choice.finish_reason == "length":
+        ) as response,
+    ):
+        if response.status >= 400:
+            raise RuntimeError(f"HTTP {response.status}")
+
+        data = await response.json()
+
+    choice = data["choices"][0]
+
+    if choice.get("finish_reason") == "length":
         raise RuntimeError("Lecture was cut")
-    content = (choice.message.content or "").strip()
+
+    content = (choice["message"].get("content") or "").strip()
+
     if not content:
         raise RuntimeError("Lecture is empty")
+
     return content
 
 
