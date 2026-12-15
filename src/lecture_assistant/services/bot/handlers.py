@@ -13,7 +13,7 @@ from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStat
 from lecture_assistant.infrastructure.utils import report_lecture_failure
 
 START_MESSAGE_TEXT = """
-👋 Привет! Отправь мне аудио/видео лекции в любом формате:
+👋 Привет! Отправь мне аудио/видео лекции для конспектирования
 """
 JOB_STARTED_TEXT = """
 🕒 Обработка лекции запущена...
