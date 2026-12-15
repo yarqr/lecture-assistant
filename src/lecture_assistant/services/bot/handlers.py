@@ -73,12 +73,12 @@ async def _upload_media(
             download_path = (
                 (Path(temp_dir) / "original") if ffmpeg_required else result_path
             )
-            file = await bot.get_file(file_id)
+            file = await bot.get_file(file_id, 600)
             telegram_path = Path(cast(str, file.file_path))
             try:
                 await bot.download_file(telegram_path, download_path)
             finally:
-                telegram_path.unlink()
+                telegram_path.unlink(missing_ok=True)
             if ffmpeg_required:
                 async with ffmpeg_semaphore:
                     ffmpeg_return_code = await _ffmpeg_process(
