@@ -18,6 +18,7 @@ async def main() -> None:
         stream="lecture-events",
         durable="lecture_summarizing",
         pull_sub=PullSub(timeout=1),
+        max_workers=5,
     )(summarizing)
 
     app = FastStream(broker)

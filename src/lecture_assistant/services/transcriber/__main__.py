@@ -18,6 +18,7 @@ async def main() -> None:
         durable="lecture_transcriber",
         config=ConsumerConfig(ack_wait=2100),
         pull_sub=PullSub(timeout=1),
+        max_workers=5,
     )(transcribe_lecture)
 
     await app.run()
