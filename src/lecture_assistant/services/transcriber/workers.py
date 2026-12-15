@@ -1,5 +1,4 @@
 import asyncio
-import os
 import tempfile
 from pathlib import Path
 from typing import cast
@@ -18,10 +17,8 @@ from lecture_assistant.services.transcriber.yandex_storage import (
 
 
 async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
-    ffmpeg_path = os.environ["FFMPEG_PATH"]
-
     process = await asyncio.create_subprocess_exec(
-        ffmpeg_path,
+        "ffmpeg",
         "-y",
         "-i",
         str(input_path),

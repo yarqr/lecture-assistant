@@ -24,11 +24,9 @@ async def cmd_start(msg: Message) -> None:
     await msg.answer(START_MESSAGE_TEXT)
 
 
-async def _ffmpeg_process(
-    ffmpeg_path: str, original_path: Path, result_path: Path
-) -> int:
+async def _ffmpeg_process(original_path: Path, result_path: Path) -> int:
     convert_process = await asyncio.create_subprocess_exec(
-        ffmpeg_path,
+        "ffmpeg",
         "-loglevel",
         "error",
         "-i",
@@ -49,8 +47,6 @@ async def _upload_media(
     status_message: Message,
     broker: NatsBroker,
     *,
-    ffmpeg_path: str,
-    ffmpeg_semaphore: asyncio.Semaphore,
     ffmpeg_required: bool,
 ) -> None:
     job_id = uuid4()
@@ -80,16 +76,13 @@ async def _upload_media(
             finally:
                 telegram_path.unlink(missing_ok=True)
             if ffmpeg_required:
-                async with ffmpeg_semaphore:
-                    ffmpeg_return_code = await _ffmpeg_process(
-                        ffmpeg_path, download_path, result_path
-                    )
-                    if (
-                        ffmpeg_return_code != 0
-                        or not result_path.exists()
-                        or result_path.stat().st_size == 0
-                    ):
-                        raise RuntimeError("FFmpeg process failed")
+                ffmpeg_return_code = await _ffmpeg_process(download_path, result_path)
+                if (
+                    ffmpeg_return_code != 0
+                    or not result_path.exists()
+                    or result_path.stat().st_size == 0
+                ):
+                    raise RuntimeError("FFmpeg process failed")
 
             with result_path.open("rb") as audio_file:
                 await object_storage.put(file_name, audio_file)
@@ -108,8 +101,6 @@ async def handle_media(
     bot: Bot,
     broker: NatsBroker,
     bg_runner: BackgroundRunner,
-    ffmpeg_path: str,
-    ffmpeg_semaphore: asyncio.Semaphore,
 ) -> None:
     media = cast(
         Downloadable,
@@ -129,8 +120,6 @@ async def handle_media(
             media.file_id,
             status_message,
             broker,
-            ffmpeg_path=ffmpeg_path,
-            ffmpeg_semaphore=ffmpeg_semaphore,
             ffmpeg_required=ffmpeg_required,
         )
     )
