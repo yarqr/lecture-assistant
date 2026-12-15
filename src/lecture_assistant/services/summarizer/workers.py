@@ -236,7 +236,8 @@ async def llm_request(prompt: str, api_key: str, model: str, base_url: str) -> s
         ) as response,
     ):
         if response.status >= 400:
-            raise RuntimeError(f"HTTP {response.status}")
+            text = (await response.text())[:300]
+            raise RuntimeError(f"HTTP {response.status}: {text}")
 
         data = await response.json()
 
