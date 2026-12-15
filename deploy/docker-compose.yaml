@@ -20,7 +20,8 @@ services:
     restart: "always"
     environment:
       TELEGRAM_LOCAL: "1"
-    env_file: "../.env"
+      TELEGRAM_API_ID: "${TELEGRAM_API_ID}"
+      TELEGRAM_API_HASH: "${TELEGRAM_API_HASH}"
     volumes:
       - "tg-data:/var/lib/telegram-bot-api"
   bot:

@@ -70,16 +70,19 @@ async def _upload_media(
             file_name = result_path.name
             lecture_event = LectureEvent(job_id=job_id, file_name=file_name)
 
+            download_path = (
+                (Path(temp_dir) / "original") if ffmpeg_required else result_path
+            )
             file = await bot.get_file(file_id)
-            if not ffmpeg_required:
-                await bot.download(file, result_path)
-            else:
-                original_path = Path(temp_dir) / "original"
-                await bot.download(file, original_path)
-
+            telegram_path = Path(cast(str, file.file_path))
+            try:
+                await bot.download_file(telegram_path, download_path)
+            finally:
+                telegram_path.unlink()
+            if ffmpeg_required:
                 async with ffmpeg_semaphore:
                     ffmpeg_return_code = await _ffmpeg_process(
-                        ffmpeg_path, original_path, result_path
+                        ffmpeg_path, download_path, result_path
                     )
                     if (
                         ffmpeg_return_code != 0
@@ -90,7 +93,6 @@ async def _upload_media(
 
             with result_path.open("rb") as audio_file:
                 await object_storage.put(file_name, audio_file)
-            Path(cast(str, file.file_path)).unlink()
 
         await key_value.put(str(job_id), final_lecture_info.model_dump_json().encode())
 
