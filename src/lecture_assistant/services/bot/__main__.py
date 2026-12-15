@@ -2,6 +2,8 @@ import asyncio
 import os
 
 from aiogram import Bot, Dispatcher, F
+from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.client.telegram import TelegramAPIServer
 from aiogram.enums import ChatType
 from aiogram.filters import CommandStart
 from aiogram.types import BotCommand
@@ -14,7 +16,10 @@ from lecture_assistant.services.bot.workers import send_lecture, update_lecture_
 
 
 async def main() -> None:
-    bot = Bot(os.environ["BOT_TOKEN"])
+    session = AiohttpSession(
+        api=TelegramAPIServer.from_base("http://telegram-bot-api:8081", is_local=True)
+    )
+    bot = Bot(os.environ["BOT_TOKEN"], session)
     dp = Dispatcher()
 
     await bot.set_my_commands(

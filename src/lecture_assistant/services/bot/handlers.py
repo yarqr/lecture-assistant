@@ -70,15 +70,19 @@ async def _upload_media(
             file_name = result_path.name
             lecture_event = LectureEvent(job_id=job_id, file_name=file_name)
 
-            if not ffmpeg_required:
-                await bot.download(file_id, result_path)
-            else:
-                original_path = Path(temp_dir) / "original"
-                await bot.download(file_id, original_path)
-
+            download_path = (
+                (Path(temp_dir) / "original") if ffmpeg_required else result_path
+            )
+            file = await bot.get_file(file_id, 600)
+            telegram_path = Path(cast(str, file.file_path))
+            try:
+                await bot.download_file(telegram_path, download_path)
+            finally:
+                telegram_path.unlink(missing_ok=True)
+            if ffmpeg_required:
                 async with ffmpeg_semaphore:
                     ffmpeg_return_code = await _ffmpeg_process(
-                        ffmpeg_path, original_path, result_path
+                        ffmpeg_path, download_path, result_path
                     )
                     if (
                         ffmpeg_return_code != 0
