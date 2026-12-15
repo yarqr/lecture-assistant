@@ -84,7 +84,7 @@ async def _upload_media(
                 try:
                     await bot.download_file(telegram_path, download_path)
                 finally:
-                    telegram_path.unlink(missing_ok=True)
+                    await asyncio.to_thread(telegram_path.unlink, True)
                 if ffmpeg_required:
                     ffmpeg_return_code = await _ffmpeg_process(
                         download_path, result_path
