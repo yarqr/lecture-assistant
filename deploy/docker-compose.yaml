@@ -15,6 +15,14 @@ services:
     depends_on:
       - nats
     env_file: "../.env"
+  telegram-bot-api:
+    image: "aiogram/telegram-bot-api:latest"
+    restart: "always"
+    environment:
+      TELEGRAM_LOCAL: "1"
+    env_file: "../.env"
+    volumes:
+      - "tg-data:/var/lib/telegram-bot-api"
   bot:
     restart: "always"
     build:
@@ -22,7 +30,10 @@ services:
       dockerfile: "deploy/bot.Dockerfile"
     depends_on:
       - nats
+      - telegram-bot-api
     env_file: "../.env"
+    volumes:
+      - "tg-data:/var/lib/telegram-bot-api"
   summarizer:
     restart: "always"
     build:
@@ -43,3 +54,4 @@ services:
 
 volumes:
   nats-data:
+  tg-data:
