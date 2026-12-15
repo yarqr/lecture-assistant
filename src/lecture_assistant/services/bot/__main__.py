@@ -63,8 +63,6 @@ async def main() -> None:
             bot,
             broker=broker,
             bg_runner=BackgroundRunner(),
-            ffmpeg_path=os.environ["FFMPEG_PATH"],
-            ffmpeg_semaphore=asyncio.Semaphore(5),
         )
     finally:
         await app.stop()
