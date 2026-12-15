@@ -15,6 +15,9 @@ from lecture_assistant.infrastructure.utils import report_lecture_failure
 START_MESSAGE_TEXT = """
 👋 Привет! Отправь мне аудио/видео лекции для конспектирования
 """
+INCORRECT_INPUT_MESSAGE_TEXT = """
+❌ Некорректный формат лекции
+"""
 JOB_STARTED_TEXT = """
 🕒 Обработка лекции запущена...
 """
@@ -24,6 +27,10 @@ _UPLOAD_MEDIA_SEMAPHORE = asyncio.Semaphore(5)
 
 async def cmd_start(msg: Message) -> None:
     await msg.answer(START_MESSAGE_TEXT)
+
+
+async def incorrect_input(msg: Message) -> None:
+    await msg.answer(INCORRECT_INPUT_MESSAGE_TEXT)
 
 
 async def _ffmpeg_process(original_path: Path, result_path: Path) -> int:
