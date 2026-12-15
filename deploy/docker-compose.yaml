@@ -6,14 +6,20 @@ services:
     restart: "always"
     volumes:
       - "nats-data:/data"
-    command: "-js -sd /data"
+    command: "-js -sd /data -m 8222"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8222/healthz?js-enabled-only=true"]
+      interval: "2s"
+      timeout: "2s"
+      retries: 15
   nats-setup:
     image: "natsio/nats-box:latest"
     volumes:
       - "../init-nats.sh:/init-nats.sh:ro"
     entrypoint: ["/bin/sh", "/init-nats.sh"]
     depends_on:
-      - nats
+      nats:
+        condition: "service_healthy"
     env_file: "../.env"
   telegram-bot-api:
     image: "aiogram/telegram-bot-api:latest"
@@ -30,8 +36,10 @@ services:
       context: ..
       dockerfile: "deploy/bot.Dockerfile"
     depends_on:
-      - nats
-      - telegram-bot-api
+      nats-setup:
+        condition: "service_completed_successfully"
+      telegram-bot-api:
+        condition: "service_started"
     env_file: "../.env"
     volumes:
       - "tg-data:/var/lib/telegram-bot-api"
@@ -41,7 +49,8 @@ services:
       context: ..
       dockerfile: "deploy/summarizer.Dockerfile"
     depends_on:
-      - nats
+      nats-setup:
+        condition: "service_completed_successfully"
     env_file: "../.env"
   transcriber:
     restart: "always"
@@ -49,7 +58,8 @@ services:
       context: ..
       dockerfile: "deploy/transcriber.Dockerfile"
     depends_on:
-      - nats
+      nats-setup:
+        condition: "service_completed_successfully"
     env_file: "../.env"
 
 
