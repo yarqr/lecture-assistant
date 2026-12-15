@@ -2,7 +2,7 @@ name: "lecture-assistant"
 
 services:
   nats:
-    image: "nats:alpine"
+    image: "nats:2.15.3-alpine"
     restart: "always"
     volumes:
       - "nats-data:/data"
@@ -13,16 +13,17 @@ services:
       timeout: "2s"
       retries: 15
   nats-setup:
-    image: "natsio/nats-box:latest"
+    image: "natsio/nats-box:0.20.2"
     volumes:
       - "../init-nats.sh:/init-nats.sh:ro"
     entrypoint: ["/bin/sh", "/init-nats.sh"]
+    environment:
+      NATS_DSN: "${NATS_DSN}"
     depends_on:
       nats:
         condition: "service_healthy"
-    env_file: "../.env"
   telegram-bot-api:
-    image: "aiogram/telegram-bot-api:latest"
+    image: "aiogram/telegram-bot-api:10.5"
     restart: "always"
     environment:
       TELEGRAM_LOCAL: "1"
