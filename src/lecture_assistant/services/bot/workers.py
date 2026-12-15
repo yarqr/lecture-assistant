@@ -1,8 +1,10 @@
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 from typing import Annotated, cast
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import FSInputFile
 from faststream import Context
 from faststream.nats.annotations import NatsBroker
@@ -28,9 +30,10 @@ async def update_lecture_status(
         LectureStatus.COMPLETED: "✅ Готово!",
         LectureStatus.FAILED: "⛔️ Произошла ошибка, попробуйте отправить заново",
     }[lecture_info.status]
-    await bot.edit_message_text(
-        new_text, chat_id=lecture_info.chat_id, message_id=lecture_info.message_id
-    )
+    with suppress(TelegramBadRequest):
+        await bot.edit_message_text(
+            new_text, chat_id=lecture_info.chat_id, message_id=lecture_info.message_id
+        )
 
 
 async def send_lecture(
