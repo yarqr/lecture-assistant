@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from uuid import UUID
 
 from faststream.nats import NatsBroker, NatsMessage
@@ -29,7 +29,8 @@ async def report_lecture_failure(
 async def _send_in_progress(msg: NatsMessage, delay: int) -> None:
     while True:
         await asyncio.sleep(delay)
-        await msg.in_progress()
+        with suppress(Exception):
+            await msg.in_progress()
 
 
 @asynccontextmanager

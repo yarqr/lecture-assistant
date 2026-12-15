@@ -13,15 +13,24 @@ from lecture_assistant.core.models import LectureEvent, LectureInfo, LectureStat
 from lecture_assistant.infrastructure.utils import report_lecture_failure
 
 START_MESSAGE_TEXT = """
-👋 Привет! Отправь мне аудио/видео лекции в любом формате:
+👋 Привет! Отправь мне аудио/видео лекции для конспектирования
+"""
+INCORRECT_INPUT_MESSAGE_TEXT = """
+❌ Некорректный формат лекции
 """
 JOB_STARTED_TEXT = """
 🕒 Обработка лекции запущена...
 """
 
+_UPLOAD_MEDIA_SEMAPHORE = asyncio.Semaphore(5)
+
 
 async def cmd_start(msg: Message) -> None:
     await msg.answer(START_MESSAGE_TEXT)
+
+
+async def incorrect_input(msg: Message) -> None:
+    await msg.answer(INCORRECT_INPUT_MESSAGE_TEXT)
 
 
 async def _ffmpeg_process(original_path: Path, result_path: Path) -> int:
@@ -61,31 +70,34 @@ async def _upload_media(
         key_value = await broker.key_value("lecture-info", declare=False)
         object_storage = await broker.object_storage("lecture-files", declare=False)
 
-        with tempfile.TemporaryDirectory() as temp_dir:
-            result_path = Path(temp_dir) / f"{job_id}{file_extension}"
-            file_name = result_path.name
-            lecture_event = LectureEvent(job_id=job_id, file_name=file_name)
+        async with _UPLOAD_MEDIA_SEMAPHORE:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                result_path = Path(temp_dir) / f"{job_id}{file_extension}"
+                file_name = result_path.name
+                lecture_event = LectureEvent(job_id=job_id, file_name=file_name)
 
-            download_path = (
-                (Path(temp_dir) / "original") if ffmpeg_required else result_path
-            )
-            file = await bot.get_file(file_id, 600)
-            telegram_path = Path(cast(str, file.file_path))
-            try:
-                await bot.download_file(telegram_path, download_path)
-            finally:
-                telegram_path.unlink(missing_ok=True)
-            if ffmpeg_required:
-                ffmpeg_return_code = await _ffmpeg_process(download_path, result_path)
-                if (
-                    ffmpeg_return_code != 0
-                    or not result_path.exists()
-                    or result_path.stat().st_size == 0
-                ):
-                    raise RuntimeError("FFmpeg process failed")
+                download_path = (
+                    (Path(temp_dir) / "original") if ffmpeg_required else result_path
+                )
+                file = await bot.get_file(file_id, 600)
+                telegram_path = Path(cast(str, file.file_path))
+                try:
+                    await bot.download_file(telegram_path, download_path)
+                finally:
+                    await asyncio.to_thread(telegram_path.unlink, True)
+                if ffmpeg_required:
+                    ffmpeg_return_code = await _ffmpeg_process(
+                        download_path, result_path
+                    )
+                    if (
+                        ffmpeg_return_code != 0
+                        or not result_path.exists()
+                        or result_path.stat().st_size == 0
+                    ):
+                        raise RuntimeError("FFmpeg process failed")
 
-            with result_path.open("rb") as audio_file:
-                await object_storage.put(file_name, audio_file)
+                with result_path.open("rb") as audio_file:
+                    await object_storage.put(file_name, audio_file)
 
         await key_value.put(str(job_id), final_lecture_info.model_dump_json().encode())
 
