@@ -2,7 +2,7 @@ import asyncio
 import os
 
 from faststream import FastStream
-from faststream.nats import NatsBroker, PullSub
+from faststream.nats import JStream, NatsBroker, PullSub
 
 from lecture_assistant.services.summarizer.workers import summarizing
 
@@ -13,9 +13,10 @@ async def main() -> None:
     broker.context.set_global("llm_model", os.environ["LLM_MODEL"])
     broker.context.set_global("llm_url", os.environ["LLM_URL"])
 
+    lecture_events_stream = JStream("lecture-events", declare=False)
     broker.subscriber(
         "lecture.transcribed",
-        stream="lecture-events",
+        stream=lecture_events_stream,
         durable="lecture_summarizing",
         pull_sub=PullSub(timeout=1),
         max_workers=5,
