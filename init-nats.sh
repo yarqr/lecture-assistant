@@ -1,4 +1,6 @@
+#!/usr/bin/env bash
 set -e
+
 N="nats --server=$NATS_DSN"
 TTL="1d"
 
