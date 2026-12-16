@@ -44,6 +44,9 @@ async def send_lecture(
     entry = await key_value.get(str(lecture_event.job_id))
     lecture_info = LectureInfo.model_validate_json(cast(bytes, entry.value))
 
+    if lecture_info.status != LectureStatus.SUMMARIZED:
+        return
+
     async with report_lecture_failure(broker, lecture_event.job_id, lecture_info):
         object_storage = await broker.object_storage("lecture-files", declare=False)
         with tempfile.TemporaryDirectory() as tmp:
