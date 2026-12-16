@@ -1,0 +1,21 @@
+# Git
+.git
+
+# Cache
+.mypy_cache
+.pytest_cache
+.ruff_cache
+
+# Python
+__pycache__
+.venv
+
+# Pycharm
+.idea
+
+# Tests
+.coverage
+htmlcov
+
+# Configuration
+.env

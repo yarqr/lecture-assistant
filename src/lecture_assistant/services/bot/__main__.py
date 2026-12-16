@@ -11,7 +11,11 @@ from faststream import FastStream
 from faststream.nats import JStream, NatsBroker, PullSub
 
 from lecture_assistant.core.background_runner import BackgroundRunner
-from lecture_assistant.services.bot.handlers import cmd_start, handle_media
+from lecture_assistant.services.bot.handlers import (
+    cmd_start,
+    handle_media,
+    incorrect_input,
+)
 from lecture_assistant.services.bot.workers import send_lecture, update_lecture_status
 
 
@@ -36,6 +40,7 @@ async def main() -> None:
         | F.video_note
         | F.document.mime_type.regexp(r"(audio|video)/"),
     )
+    dp.message.register(incorrect_input)
 
     broker = NatsBroker(os.environ["NATS_DSN"])
     broker.context.set_global("bot", bot)
@@ -63,8 +68,6 @@ async def main() -> None:
             bot,
             broker=broker,
             bg_runner=BackgroundRunner(),
-            ffmpeg_path=os.environ["FFMPEG_PATH"],
-            ffmpeg_semaphore=asyncio.Semaphore(5),
         )
     finally:
         await app.stop()
