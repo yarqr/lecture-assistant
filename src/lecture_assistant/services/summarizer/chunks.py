@@ -105,9 +105,13 @@ async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
     blocks = make_blocks(text)
     numbered = "\n".join(f"[B{i}] {' '.join(b.split())}" for i, b in enumerate(blocks))
 
-    title, sections, glossary = parse_plan(
-        await ask(PLAN_PROMPT + numbered), len(blocks)
-    )
+    try:
+        raw = await ask(PLAN_PROMPT + numbered)
+    except RuntimeError:
+        raw = ""
+
+    title, sections, glossary = parse_plan(raw, len(blocks))
+
     starts = [s for s, _ in sections]
     ranges = chunk_ranges([len(b) for b in blocks], starts)
 
