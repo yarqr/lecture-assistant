@@ -83,10 +83,15 @@ async def get_transcription(operation_id: str) -> str:
                     if not chunks:
                         raise RuntimeError("SpeechKit returned no transcription chunks")
 
-                    return "\n".join(
+                    text = "\n".join(
                         chunk["alternatives"][0]["text"]
                         for chunk in chunks
                         if chunk.get("alternatives")
                     )
+
+                    if not text.strip():
+                        raise RuntimeError("SpeechKit returned empty transcription")
+
+                    return text
 
                 await asyncio.sleep(5)
