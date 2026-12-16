@@ -50,27 +50,45 @@ async def get_transcription(operation_id: str) -> str:
 
     async with httpx.AsyncClient(timeout=30.0) as client:
         async with asyncio.timeout(30 * 60):
+            failure_started_at: float | None = None
+            retry_delay = 2
             while True:
-                for attempt in range(3):
-                    try:
-                        response = await client.get(
-                            f"{OPERATION_URL}/{operation_id}",
-                            headers=headers,
-                        )
+                try:
+                    response = await client.get(
+                        f"{OPERATION_URL}/{operation_id}",
+                        headers=headers,
+                    )
 
-                        if response.status_code >= 500:
-                            if attempt == 2:
-                                response.raise_for_status()
-                        else:
+                    if response.status_code == 429 or response.status_code >= 500:
+                        if failure_started_at is None:
+                            failure_started_at = asyncio.get_running_loop().time()
+
+                        if (
+                            asyncio.get_running_loop().time() - failure_started_at
+                            >= 180
+                        ):
                             response.raise_for_status()
-                            result = response.json()
-                            break
 
-                    except httpx.TransportError:
-                        if attempt == 2:
-                            raise
+                        await asyncio.sleep(retry_delay)
+                        retry_delay = min(retry_delay * 2, 10)
+                        continue
 
-                    await asyncio.sleep(2 ** (attempt + 1))
+                    response.raise_for_status()
+                    result = response.json()
+
+                    failure_started_at = None
+                    retry_delay = 2
+
+                except httpx.TransportError:
+                    if failure_started_at is None:
+                        failure_started_at = asyncio.get_running_loop().time()
+
+                    if asyncio.get_running_loop().time() - failure_started_at >= 180:
+                        raise
+
+                    await asyncio.sleep(retry_delay)
+                    retry_delay = min(retry_delay * 2, 10)
+                    continue
 
                 if result["done"]:
                     if "error" in result:
