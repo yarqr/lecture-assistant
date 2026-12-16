@@ -5,7 +5,7 @@ from collections.abc import Callable, Coroutine
 from itertools import accumulate
 from typing import Any
 
-from lecture_assistant.services.summarizer.config import CHUNK_NOTE, PLAN_PROMPT
+from lecture_assistant.services.summarizer.config import CHUNK_NOTE, PLAN_PROMPT, TAIL
 
 CHUNK_CHARS = 40_000
 BLOCK_CHARS = 1_000
@@ -67,7 +67,7 @@ def chunk_ranges(sizes: list[int], starts: list[int]) -> list[tuple[int, int]]:
 
 async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
     if len(text) <= CHUNK_CHARS:
-        return await ask(f"{base_prompt}\n{CHUNK_NOTE}\n{text}")
+        return await ask(f"{base_prompt}\n{CHUNK_NOTE}\n{text}\n{TAIL}")
 
     blocks = make_blocks(text)
     numbered = "\n".join(f"[B{i}] {' '.join(b.split())}" for i, b in enumerate(blocks))
