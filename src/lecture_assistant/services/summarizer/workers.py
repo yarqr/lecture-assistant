@@ -137,7 +137,7 @@ async def _llm_once(prompt: str, api_key: str, model: str, base_url: str) -> str
     content = (choice["message"].get("content") or "").strip()
 
     if not content:
-        raise RuntimeError("Lecture is empty")
+        raise _Transient("Lecture is empty")
 
     return content
 
