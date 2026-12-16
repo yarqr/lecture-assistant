@@ -22,6 +22,22 @@ from lecture_assistant.services.transcriber.yandex_storage import (
 )
 
 
+async def _recognize(mp3_path: Path, object_name: str) -> str:
+    try:
+        audio_url = await asyncio.to_thread(
+            upload_audio,
+            mp3_path,
+            object_name,
+        )
+
+        operation_id = await start_recognition(audio_url)
+        return await get_transcription(operation_id)
+
+    finally:
+        with suppress(Exception):
+            await asyncio.to_thread(delete_audio, object_name)
+
+
 async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
     process = await asyncio.create_subprocess_exec(
         "ffmpeg",
@@ -87,23 +103,7 @@ async def transcribe_lecture(
             await convert_audio_to_mp3(lecture_path, mp3_path)
             mp3_object_name = f"{job_id}.mp3"
 
-            uploaded = False
-
-            try:
-                audio_url = await asyncio.to_thread(
-                    upload_audio,
-                    mp3_path,
-                    mp3_object_name,
-                )
-                uploaded = True
-
-                operation_id = await start_recognition(audio_url)
-                transcript = await get_transcription(operation_id)
-
-            finally:
-                if uploaded:
-                    with suppress(Exception):
-                        await asyncio.to_thread(delete_audio, mp3_object_name)
+            transcript = await _recognize(mp3_path, mp3_object_name)
 
         file_name = f"{job_id}.txt"
         await object_storage.put(file_name, transcript.encode())
