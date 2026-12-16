@@ -71,7 +71,7 @@ def parse_plan(raw: str, block_count: int) -> tuple[str, list[tuple[int, str]], 
         if int(m[1]) < block_count
     }
     items = sorted(found.items())
-    sections = [(0, items[0][1] if items else ""), *items[1:]]
+    sections = items if items and items[0][0] == 0 else [(0, ""), *items]
     glossary = re.search(r"Глоссарий:\s*(.*)", raw, re.DOTALL)
     return (
         title[1].strip() if title else "",
