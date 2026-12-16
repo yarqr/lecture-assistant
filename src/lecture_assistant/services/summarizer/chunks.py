@@ -73,7 +73,9 @@ async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
     numbered = "\n".join(f"[B{i}] {' '.join(b.split())}" for i, b in enumerate(blocks))
 
     try:
-        raw = await ask(PLAN_PROMPT + numbered)
+        raw = await ask(
+            PLAN_PROMPT.format(last=len(blocks) - 1) + "\n\nТранскрипция:\n" + numbered
+        )
     except RuntimeError:
         raw = ""
 
