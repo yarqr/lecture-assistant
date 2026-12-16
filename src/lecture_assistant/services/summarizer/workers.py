@@ -56,7 +56,7 @@ async def summarizing(
         object_storage = await broker.object_storage("lecture-files", declare=False)
 
         buffer = BytesIO()
-        await object_storage.get(f"{lecture_event.job_id}.txt", buffer)
+        await object_storage.get(lecture_event.file_name, buffer)
 
         lecture_text = buffer.getvalue().decode("utf-8")
 
