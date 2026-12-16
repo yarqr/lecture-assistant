@@ -127,7 +127,7 @@ async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
             outline=outline or "(план не составлен)",
             glossary=glossary or "(пусто)",
         )
-        return f"{note}\n{base_prompt}\n{''.join(blocks[a:b])}"
+        return f"{base_prompt}\n{note}\n{''.join(blocks[a:b])}"
 
     async with asyncio.TaskGroup() as group:
         tasks = [
