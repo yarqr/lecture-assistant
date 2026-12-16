@@ -67,7 +67,7 @@ def chunk_ranges(sizes: list[int], starts: list[int]) -> list[tuple[int, int]]:
 
 async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
     if len(text) <= CHUNK_CHARS:
-        return await ask(f"{base_prompt}\n{text}")
+        return await ask(f"{base_prompt}\n{CHUNK_NOTE}\n{text}")
 
     blocks = make_blocks(text)
     numbered = "\n".join(f"[B{i}] {' '.join(b.split())}" for i, b in enumerate(blocks))
