@@ -77,13 +77,16 @@ def build_prompt(base: str, note: str, text: str) -> str:
 def normalize_math(md: str) -> str:
     """Модель иногда пишет \\( \\) и \\[ \\] вместо $ и $$: приводим к одному виду."""
     md = re.sub(
-        r"(?<!\\)\\\[(.+?)(?<!\\)\\\]",
+        r"(?<!\\)\\\[((?:(?!\n\n).)+?)(?<!\\)\\\]",
         lambda m: f"\n\n$$\n{m[1].strip()}\n$$\n\n",
         md,
         flags=re.S,
     )
     md = re.sub(
-        r"(?<!\\)\\\((.+?)(?<!\\)\\\)", lambda m: f"${m[1].strip()}$", md, flags=re.S
+        r"(?<!\\)\\\(((?:(?!\n\n).)+?)(?<!\\)\\\)",
+        lambda m: f"${m[1].strip()}$",
+        md,
+        flags=re.S,
     )
     return re.sub(r"\n{3,}", "\n\n", md)
 
