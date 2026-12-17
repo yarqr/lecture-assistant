@@ -1,7 +1,5 @@
 import asyncio
 import os
-from datetime import UTC, datetime
-from email.utils import parsedate_to_datetime
 from typing import cast
 
 import httpx
@@ -31,18 +29,6 @@ def get_retry_after(response: httpx.Response) -> float | None:
         seconds = float(retry_after)
         return min(max(seconds, 0.0), START_RETRY_MAX_WAIT)
     except ValueError:
-        pass
-
-    try:
-        retry_at = parsedate_to_datetime(retry_after)
-
-        if retry_at.tzinfo is None:
-            retry_at = retry_at.replace(tzinfo=UTC)
-
-        seconds = (retry_at - datetime.now(UTC)).total_seconds()
-
-        return min(max(seconds, 0.0), START_RETRY_MAX_WAIT)
-    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -67,9 +53,12 @@ async def start_recognition(audio_url: str) -> str:
     }
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        retry_delay = START_RETRY_DELAY
+        delay: float = START_RETRY_DELAY
 
         for attempt in range(START_RETRY_MAX_ATTEMPTS):
+            last = attempt == START_RETRY_MAX_ATTEMPTS - 1
+            wait: float
+
             try:
                 response = await client.post(
                     API_URL,
@@ -77,35 +66,20 @@ async def start_recognition(audio_url: str) -> str:
                     json=body,
                 )
             except (httpx.ConnectError, httpx.ConnectTimeout):
-                if attempt == START_RETRY_MAX_ATTEMPTS - 1:
+                if last:
                     raise
+
+                wait = delay
             else:
-                if (
-                    response.status_code not in (429, 503)
-                    or attempt == START_RETRY_MAX_ATTEMPTS - 1
-                ):
+                if response.status_code not in (429, 503) or last:
                     response.raise_for_status()
                     break
 
                 server_delay = get_retry_after(response)
-                if server_delay is not None:
-                    retry_delay_to_use = server_delay
-                else:
-                    retry_delay_to_use = retry_delay
+                wait = delay if server_delay is None else server_delay
 
-                await asyncio.sleep(retry_delay_to_use)
-
-                retry_delay = min(
-                    retry_delay * 2,
-                    START_RETRY_MAX_DELAY,
-                )
-                continue
-
-            await asyncio.sleep(retry_delay)
-            retry_delay = min(
-                retry_delay * 2,
-                START_RETRY_MAX_DELAY,
-            )
+            await asyncio.sleep(wait)
+            delay = min(delay * 2, START_RETRY_MAX_DELAY)
 
     operation_id = cast(str, response.json()["id"])
 
@@ -120,7 +94,7 @@ async def get_transcription(operation_id: str) -> str:
     async with httpx.AsyncClient(timeout=30.0) as client:
         async with asyncio.timeout(30 * 60):
             failures = 0
-            retry_delay = POLL_RETRY_DELAY
+            retry_delay: float = POLL_RETRY_DELAY
 
             while True:
                 try:
@@ -135,18 +109,25 @@ async def get_transcription(operation_id: str) -> str:
                     httpx.HTTPStatusError,
                     httpx.TransportError,
                 ) as exc:
+                    wait: float = retry_delay
+
                     if isinstance(exc, httpx.HTTPStatusError):
                         status_code = exc.response.status_code
 
                         if status_code != 429 and status_code < 500:
                             raise
 
+                        if status_code == 429:
+                            server_delay = get_retry_after(exc.response)
+                            if server_delay is not None:
+                                wait = server_delay
+
                     failures += 1
 
                     if failures >= MAX_FAILURES:
                         raise
 
-                    await asyncio.sleep(retry_delay)
+                    await asyncio.sleep(wait)
                     retry_delay = min(
                         retry_delay * 2,
                         POLL_MAX_DELAY,
