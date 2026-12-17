@@ -5,7 +5,12 @@ from collections.abc import Callable, Coroutine
 from itertools import accumulate
 from typing import Any
 
-from lecture_assistant.services.summarizer.config import CHUNK_NOTE, PLAN_PROMPT, TAIL
+from lecture_assistant.services.summarizer.config import (
+    CHUNK_NOTE,
+    PLAN_PROMPT,
+    SINGLE_NOTE,
+    TAIL,
+)
 
 CHUNK_CHARS = 40_000
 BLOCK_CHARS = 1_000
@@ -38,7 +43,7 @@ def parse_plan(raw: str, block_count: int) -> tuple[str, list[tuple[int, str]], 
         if int(m[1]) < block_count
     }
     items = sorted(found.items())
-    sections = items if items and items[0][0] == 0 else [(0, ""), *items]
+    sections = [(0, items[0][1] if items else ""), *items[1:]]
     glossary = re.search(r"Глоссарий:\s*(.*)", raw, re.DOTALL)
     return (
         title[1].strip() if title else "",
@@ -65,51 +70,121 @@ def chunk_ranges(sizes: list[int], starts: list[int]) -> list[tuple[int, int]]:
     return ranges
 
 
+def build_prompt(base: str, note: str, text: str) -> str:
+    return f"{base}\n{note}\n<транскрипция>\n{text}\n</транскрипция>\n\n{TAIL}"
+
+
+def normalize_math(md: str) -> str:
+    """Модель иногда пишет \\( \\) и \\[ \\] вместо $ и $$: приводим к одному виду."""
+    md = re.sub(
+        r"(?<!\\)\\\[(.+?)(?<!\\)\\\]",
+        lambda m: f"\n\n$$\n{m[1].strip()}\n$$\n\n",
+        md,
+        flags=re.S,
+    )
+    md = re.sub(
+        r"(?<!\\)\\\((.+?)(?<!\\)\\\)", lambda m: f"${m[1].strip()}$", md, flags=re.S
+    )
+    return re.sub(r"\n{3,}", "\n\n", md)
+
+
+def looks_cut(md: str) -> bool:
+    """Нечётное число $, $$ или ``` значит,
+    что ответ оборван посреди формулы или блока."""
+    return (
+        md.count("$$") % 2 == 1
+        or md.replace("$$", "").count("$") % 2 == 1
+        or md.count("```") % 2 == 1
+    )
+
+
+async def ask_md(prompt: str, ask: Ask) -> str:
+    """Пробуем 3 раза причесать непрерванный конспект."""
+    md = ""
+
+    for _ in range(3):
+        md = normalize_math(await ask(prompt))
+        if not looks_cut(md):
+            break
+
+    return md
+
+
+def build_chunk_prompt(
+    base_prompt: str,
+    i: int,
+    a: int,
+    b: int,
+    blocks: list[str],
+    ranges: list[tuple[int, int]],
+    sections: list[tuple[int, str]],
+    title: str,
+    glossary: str,
+) -> str:
+    starts = [s for s, _ in sections]
+
+    outline = "\n".join(f"{'► ' if a <= s < b else ''}{t}" for s, t in sections if t)
+
+    previous = [t for s, t in sections if s < a and t][-1:]
+
+    cont = ""
+    if a not in starts and previous:
+        cont = (
+            f" Фрагмент начинается с продолжения раздела "
+            f"«{previous[0]}»: не повторяй его заголовок."
+        )
+
+    note = CHUNK_NOTE.format(
+        i=i + 1,
+        n=len(ranges),
+        title=title or "без названия",
+        cont=cont,
+        outline=outline or "(план не составлен)",
+        glossary=glossary or "(пусто)",
+    )
+
+    return build_prompt(base_prompt, note, "".join(blocks[a:b]))
+
+
 async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
+
     if len(text) <= CHUNK_CHARS:
-        return await ask(f"{base_prompt}\n{CHUNK_NOTE}\n{text}\n{TAIL}")
+        prompt = build_prompt(base_prompt, SINGLE_NOTE, text)
+        return await ask_md(prompt, ask)
 
     blocks = make_blocks(text)
+
     numbered = "\n".join(f"[B{i}] {' '.join(b.split())}" for i, b in enumerate(blocks))
 
-    try:
-        raw = await ask(
-            PLAN_PROMPT.format(last=len(blocks) - 1) + "\n\nТранскрипция:\n" + numbered
-        )
-    except RuntimeError:
-        raw = ""
+    plan_prompt = PLAN_PROMPT.format(last=len(blocks) - 1)
+    plan_prompt += f"\n<транскрипция>\n{numbered}\n</транскрипция>"
 
-    title, sections, glossary = parse_plan(raw, len(blocks))
+    title, sections, glossary = parse_plan(
+        await ask(plan_prompt),
+        len(blocks),
+    )
 
     starts = [s for s, _ in sections]
     ranges = chunk_ranges([len(b) for b in blocks], starts)
 
-    def chunk_prompt(i: int, a: int, b: int) -> str:
-        outline = "\n".join(
-            f"{'► ' if a <= s < b else ''}{t}" for s, t in sections if t
+    prompts = [
+        build_chunk_prompt(
+            base_prompt=base_prompt,
+            i=i,
+            a=a,
+            b=b,
+            blocks=blocks,
+            ranges=ranges,
+            sections=sections,
+            title=title,
+            glossary=glossary,
         )
-        previous = [t for s, t in sections if s < a and t][-1:]
-        cont = ""
-        if a not in starts and previous:
-            cont = (
-                f" Фрагмент начинается с продолжения раздела "
-                f"«{previous[0]}»: не повторяй его заголовок."
-            )
-        note = CHUNK_NOTE.format(
-            i=i + 1,
-            n=len(ranges),
-            title=title or "без названия",
-            cont=cont,
-            outline=outline or "(план не составлен)",
-            glossary=glossary or "(пусто)",
-        )
-        return f"{base_prompt}\n{note}\n{''.join(blocks[a:b])}"
+        for i, (a, b) in enumerate(ranges)
+    ]
 
     async with asyncio.TaskGroup() as group:
-        tasks = [
-            group.create_task(ask(chunk_prompt(i, a, b)))
-            for i, (a, b) in enumerate(ranges)
-        ]
+        tasks = [group.create_task(ask_md(prompt, ask)) for prompt in prompts]
 
-    parts = [re.sub(r"\A#[ \t][^\n]*\n*", "", t.result().strip()) for t in tasks]
+    parts = [re.sub(r"\A#[ \t][^\n]*\n*", "", task.result().strip()) for task in tasks]
+
     return f"# {title or 'Конспект лекции'}\n\n" + "\n\n".join(parts) + "\n"
