@@ -5,53 +5,15 @@ from collections.abc import Callable, Coroutine
 from itertools import accumulate
 from typing import Any
 
+from lecture_assistant.services.summarizer.config import (
+    CHUNK_NOTE,
+    PLAN_PROMPT,
+    SINGLE_NOTE,
+    TAIL,
+)
+
 CHUNK_CHARS = 40_000
 BLOCK_CHARS = 1_000
-
-PLAN_PROMPT = r"""
-Ниже транскрипция лекции, разбитая на блоки [B0], [B1], ..., B[n] Конспект сейчас
-НЕ нужен: составь план лекции в таком формате и больше ничего не выводи.
-
-Название: <название лекции>
-
-Разделы:
-B0 | Название первого раздела
-B1 | Название следующего раздела
-
-Глоссарий:
-- $\sigma$ — обозначение величины
-- Правильное написание термина или фамилии
-
-Правила:
-- «Разделы» — смысловые разделы по смене темы, в порядке следования.
-Число — номер первого блока раздела, первый раздел начинается с B0.
-Не разрывай определение, формулировку теоремы, доказательство, в
-ывод формулы, разбор примера. Раздел — законченная тема, не дроби лекцию.
-
-- «Глоссарий» — только обозначения величин (общепринятые, в LaTeX)
-и термины или фамилии в правильном написании, с исправлением ошибок
-распознавания речи. Ничего не выдумывай; сомневаешься — не включай.
-
-Транскрипция:
-"""
-
-CHUNK_NOTE = """
-Ты конспектируешь фрагмент {i} из {n} лекции «{title}».
-Фрагменты конспектируются отдельно и склеиваются автоматически,
-поэтому правила ниже важнее остального текста:
-- Не пиши заголовок первого уровня (#), даже если дальше сказано иначе.
-- Заголовки второго уровня (##) ставь только для разделов плана,
-которые начинаются в этом фрагменте (они отмечены ►),
-дословно как в плане.{cont}
-- Не пиши вступлений и итогов: фрагмент может обрываться посреди раздела.
-- Используй обозначения и написание терминов из глоссария.
-
-План лекции:
-{outline}
-
-Глоссарий:
-{glossary}
-"""
 
 Ask = Callable[[str], Coroutine[Any, Any, str]]
 
@@ -108,49 +70,114 @@ def chunk_ranges(sizes: list[int], starts: list[int]) -> list[tuple[int, int]]:
     return ranges
 
 
+def build_prompt(base: str, note: str, text: str) -> str:
+    return f"{base}\n{note}\n<транскрипция>\n{text}\n</транскрипция>\n\n{TAIL}"
+
+
+def normalize_math(md: str) -> str:
+    """Модель иногда пишет \\( \\) и \\[ \\] вместо $ и $$: приводим к одному виду."""
+    md = re.sub(
+        r"(?<!\\)\\\[((?:(?!\n\n).)+?)(?<!\\)\\\]",
+        lambda m: f"\n\n$$\n{m[1].strip()}\n$$\n\n",
+        md,
+        flags=re.S,
+    )
+    md = re.sub(
+        r"(?<!\\)\\\(((?:(?!\n\n).)+?)(?<!\\)\\\)",
+        lambda m: f"${m[1].strip()}$",
+        md,
+        flags=re.S,
+    )
+    return re.sub(r"\n{3,}", "\n\n", md)
+
+
+async def ask_md(prompt: str, ask: Ask) -> str:
+    """Пробуем причесать непрерванный конспект."""
+    md = normalize_math(await ask(prompt))
+
+    return md
+
+
+def build_chunk_prompt(
+    base_prompt: str,
+    i: int,
+    a: int,
+    b: int,
+    blocks: list[str],
+    ranges: list[tuple[int, int]],
+    sections: list[tuple[int, str]],
+    title: str,
+    glossary: str,
+) -> str:
+    starts = [s for s, _ in sections]
+
+    outline = "\n".join(f"{'► ' if a <= s < b else ''}{t}" for s, t in sections if t)
+
+    previous = [t for s, t in sections if s < a and t][-1:]
+
+    cont = ""
+    if a not in starts and previous:
+        cont = (
+            f" Фрагмент начинается с продолжения раздела "
+            f"«{previous[0]}»: не повторяй его заголовок."
+        )
+
+    note = CHUNK_NOTE.format(
+        i=i + 1,
+        n=len(ranges),
+        title=title or "без названия",
+        cont=cont,
+        outline=outline or "(план не составлен)",
+        glossary=glossary or "(пусто)",
+    )
+
+    return build_prompt(base_prompt, note, "".join(blocks[a:b]))
+
+
 async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
+
     if len(text) <= CHUNK_CHARS:
-        return await ask(f"{base_prompt}\n{text}")
+        prompt = build_prompt(base_prompt, SINGLE_NOTE, text)
+        return await ask_md(prompt, ask)
 
     blocks = make_blocks(text)
+
     numbered = "\n".join(f"[B{i}] {' '.join(b.split())}" for i, b in enumerate(blocks))
 
+    plan_prompt = PLAN_PROMPT.format(last=len(blocks) - 1)
+    plan_prompt += f"\n<транскрипция>\n{numbered}\n</транскрипция>"
+
     try:
-        raw = await ask(PLAN_PROMPT + numbered)
+        raw = await ask(plan_prompt)
     except RuntimeError:
         raw = ""
 
-    title, sections, glossary = parse_plan(raw, len(blocks))
+    title, sections, glossary = parse_plan(
+        raw,
+        len(blocks),
+    )
 
     starts = [s for s, _ in sections]
     ranges = chunk_ranges([len(b) for b in blocks], starts)
 
-    def chunk_prompt(i: int, a: int, b: int) -> str:
-        outline = "\n".join(
-            f"{'► ' if a <= s < b else ''}{t}" for s, t in sections if t
+    prompts = [
+        build_chunk_prompt(
+            base_prompt=base_prompt,
+            i=i,
+            a=a,
+            b=b,
+            blocks=blocks,
+            ranges=ranges,
+            sections=sections,
+            title=title,
+            glossary=glossary,
         )
-        previous = [t for s, t in sections if s < a and t][-1:]
-        cont = ""
-        if a not in starts and previous:
-            cont = (
-                f" Фрагмент начинается с продолжения раздела "
-                f"«{previous[0]}»: не повторяй его заголовок."
-            )
-        note = CHUNK_NOTE.format(
-            i=i + 1,
-            n=len(ranges),
-            title=title or "без названия",
-            cont=cont,
-            outline=outline or "(план не составлен)",
-            glossary=glossary or "(пусто)",
-        )
-        return f"{base_prompt}\n{note}\n{''.join(blocks[a:b])}"
+        for i, (a, b) in enumerate(ranges)
+    ]
 
     async with asyncio.TaskGroup() as group:
-        tasks = [
-            group.create_task(ask(chunk_prompt(i, a, b)))
-            for i, (a, b) in enumerate(ranges)
-        ]
+        tasks = [group.create_task(ask_md(prompt, ask)) for prompt in prompts]
 
-    parts = [re.sub(r"\A#[ \t][^\n]*\n*", "", t.result().strip()) for t in tasks]
+    parts = [re.sub(r"\A#[ \t][^\n]*\n*", "", task.result().strip()) for task in tasks]
+
     return f"# {title or 'Конспект лекции'}\n\n" + "\n\n".join(parts) + "\n"
