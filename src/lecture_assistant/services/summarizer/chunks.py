@@ -145,7 +145,7 @@ async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
     plan_prompt += f"\n<транскрипция>\n{numbered}\n</транскрипция>"
 
     try:
-        raw = await ask(PLAN_PROMPT + numbered)
+        raw = await ask(plan_prompt + numbered)
     except RuntimeError:
         raw = ""
 
