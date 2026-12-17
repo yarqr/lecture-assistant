@@ -1,5 +1,7 @@
 import asyncio
 import os
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import cast
 
 import httpx
@@ -16,6 +18,32 @@ POLL_INTERVAL = 5
 START_RETRY_MAX_ATTEMPTS = 5
 START_RETRY_DELAY = 2
 START_RETRY_MAX_DELAY = 8
+START_RETRY_MAX_WAIT = 30
+
+
+def get_retry_after(response: httpx.Response) -> float | None:
+    retry_after = response.headers.get("Retry-After")
+
+    if retry_after is None:
+        return None
+
+    try:
+        seconds = float(retry_after)
+        return min(max(seconds, 0.0), START_RETRY_MAX_WAIT)
+    except ValueError:
+        pass
+
+    try:
+        retry_at = parsedate_to_datetime(retry_after)
+
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=UTC)
+
+        seconds = (retry_at - datetime.now(UTC)).total_seconds()
+
+        return min(max(seconds, 0.0), START_RETRY_MAX_WAIT)
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 async def start_recognition(audio_url: str) -> str:
@@ -58,6 +86,20 @@ async def start_recognition(audio_url: str) -> str:
                 ):
                     response.raise_for_status()
                     break
+
+                server_delay = get_retry_after(response)
+                if server_delay is not None:
+                    retry_delay_to_use = server_delay
+                else:
+                    retry_delay_to_use = retry_delay
+
+                await asyncio.sleep(retry_delay_to_use)
+
+                retry_delay = min(
+                    retry_delay * 2,
+                    START_RETRY_MAX_DELAY,
+                )
+                continue
 
             await asyncio.sleep(retry_delay)
             retry_delay = min(
