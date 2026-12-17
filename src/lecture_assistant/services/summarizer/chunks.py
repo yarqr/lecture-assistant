@@ -88,24 +88,9 @@ def normalize_math(md: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", md)
 
 
-def looks_cut(md: str) -> bool:
-    """Нечётное число $, $$ или ``` значит,
-    что ответ оборван посреди формулы или блока."""
-    return (
-        md.count("$$") % 2 == 1
-        or md.replace("$$", "").count("$") % 2 == 1
-        or md.count("```") % 2 == 1
-    )
-
-
 async def ask_md(prompt: str, ask: Ask) -> str:
-    """Пробуем 3 раза причесать непрерванный конспект."""
-    md = ""
-
-    for _ in range(3):
-        md = normalize_math(await ask(prompt))
-        if not looks_cut(md):
-            break
+    """Пробуем причесать непрерванный конспект."""
+    md = normalize_math(await ask(prompt))
 
     return md
 
