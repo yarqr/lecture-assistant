@@ -108,6 +108,7 @@ async def get_transcription(operation_id: str) -> str:
                 except (
                     httpx.HTTPStatusError,
                     httpx.TransportError,
+                    ValueError,
                 ) as exc:
                     wait: float = retry_delay
 
