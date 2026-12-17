@@ -4,6 +4,12 @@ from typing import cast
 
 import httpx
 
+MAX_FAILURES = 20
+START_DELAY = 2
+MAX_DELAY = 10
+START_MAX_ATTEMPTS = 3
+START_RETRY_DELAY = 1
+
 API_URL = "https://transcribe.api.cloud.yandex.net/speech/stt/v2/longRunningRecognize"
 
 
@@ -28,12 +34,21 @@ async def start_recognition(audio_url: str) -> str:
     }
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.post(
-            API_URL,
-            headers=headers,
-            json=body,
-        )
-        response.raise_for_status()
+        for attempt in range(START_MAX_ATTEMPTS):
+            response = await client.post(
+                API_URL,
+                headers=headers,
+                json=body,
+            )
+
+            if response.status_code not in (429, 503):
+                response.raise_for_status()
+                break
+
+            if attempt == START_MAX_ATTEMPTS - 1:
+                response.raise_for_status()
+
+            await asyncio.sleep(START_RETRY_DELAY)
 
     operation_id = cast(str, response.json()["id"])
 
@@ -50,45 +65,43 @@ async def get_transcription(operation_id: str) -> str:
 
     async with httpx.AsyncClient(timeout=30.0) as client:
         async with asyncio.timeout(30 * 60):
-            failure_started_at: float | None = None
-            retry_delay = 2
+            failures = 0
+            retry_delay = START_DELAY
+
             while True:
+                retryable_error: Exception | None = None
+
                 try:
                     response = await client.get(
                         f"{OPERATION_URL}/{operation_id}",
                         headers=headers,
                     )
-
-                    if response.status_code == 429 or response.status_code >= 500:
-                        if failure_started_at is None:
-                            failure_started_at = asyncio.get_running_loop().time()
-
-                        if (
-                            asyncio.get_running_loop().time() - failure_started_at
-                            >= 180
-                        ):
-                            response.raise_for_status()
-
-                        await asyncio.sleep(retry_delay)
-                        retry_delay = min(retry_delay * 2, 10)
-                        continue
-
                     response.raise_for_status()
                     result = response.json()
 
-                    failure_started_at = None
-                    retry_delay = 2
+                except httpx.HTTPStatusError as exc:
+                    status_code = exc.response.status_code
 
-                except httpx.TransportError:
-                    if failure_started_at is None:
-                        failure_started_at = asyncio.get_running_loop().time()
-
-                    if asyncio.get_running_loop().time() - failure_started_at >= 180:
+                    if status_code != 429 and status_code < 500:
                         raise
 
+                    retryable_error = exc
+
+                except httpx.TransportError as exc:
+                    retryable_error = exc
+
+                if retryable_error is not None:
+                    failures += 1
+
+                    if failures >= MAX_FAILURES:
+                        raise retryable_error
+
                     await asyncio.sleep(retry_delay)
-                    retry_delay = min(retry_delay * 2, 10)
+                    retry_delay = min(retry_delay * 2, MAX_DELAY)
                     continue
+
+                failures = 0
+                retry_delay = START_DELAY
 
                 if result["done"]:
                     if "error" in result:
