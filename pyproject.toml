@@ -1,7 +1,7 @@
 [project]
 name = "lecture-assistant"
 version = "0.1.0"
-description = "Add your description here"
+description = "Telegram bot that turns lecture recordings into Markdown notes"
 readme = "README.md"
 authors = [
     { name = "YarQR", email = "rosya6721@gmail.com" }
