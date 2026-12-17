@@ -4,13 +4,18 @@ from typing import cast
 
 import httpx
 
-MAX_FAILURES = 20
-START_DELAY = 2
-MAX_DELAY = 10
-START_MAX_ATTEMPTS = 3
-START_RETRY_DELAY = 1
-
 API_URL = "https://transcribe.api.cloud.yandex.net/speech/stt/v2/longRunningRecognize"
+OPERATION_URL = "https://operation.api.cloud.yandex.net/operations"
+
+MAX_FAILURES = 20
+
+POLL_RETRY_DELAY = 2
+POLL_MAX_DELAY = 10
+POLL_INTERVAL = 5
+
+START_RETRY_MAX_ATTEMPTS = 5
+START_RETRY_DELAY = 2
+START_RETRY_MAX_DELAY = 8
 
 
 async def start_recognition(audio_url: str) -> str:
@@ -34,28 +39,35 @@ async def start_recognition(audio_url: str) -> str:
     }
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        for attempt in range(START_MAX_ATTEMPTS):
-            response = await client.post(
-                API_URL,
-                headers=headers,
-                json=body,
+        retry_delay = START_RETRY_DELAY
+
+        for attempt in range(START_RETRY_MAX_ATTEMPTS):
+            try:
+                response = await client.post(
+                    API_URL,
+                    headers=headers,
+                    json=body,
+                )
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                if attempt == START_RETRY_MAX_ATTEMPTS - 1:
+                    raise
+            else:
+                if (
+                    response.status_code not in (429, 503)
+                    or attempt == START_RETRY_MAX_ATTEMPTS - 1
+                ):
+                    response.raise_for_status()
+                    break
+
+            await asyncio.sleep(retry_delay)
+            retry_delay = min(
+                retry_delay * 2,
+                START_RETRY_MAX_DELAY,
             )
-
-            if response.status_code not in (429, 503):
-                response.raise_for_status()
-                break
-
-            if attempt == START_MAX_ATTEMPTS - 1:
-                response.raise_for_status()
-
-            await asyncio.sleep(START_RETRY_DELAY)
 
     operation_id = cast(str, response.json()["id"])
 
     return operation_id
-
-
-OPERATION_URL = "https://operation.api.cloud.yandex.net/operations"
 
 
 async def get_transcription(operation_id: str) -> str:
@@ -66,11 +78,9 @@ async def get_transcription(operation_id: str) -> str:
     async with httpx.AsyncClient(timeout=30.0) as client:
         async with asyncio.timeout(30 * 60):
             failures = 0
-            retry_delay = START_DELAY
+            retry_delay = POLL_RETRY_DELAY
 
             while True:
-                retryable_error: Exception | None = None
-
                 try:
                     response = await client.get(
                         f"{OPERATION_URL}/{operation_id}",
@@ -79,29 +89,30 @@ async def get_transcription(operation_id: str) -> str:
                     response.raise_for_status()
                     result = response.json()
 
-                except httpx.HTTPStatusError as exc:
-                    status_code = exc.response.status_code
+                except (
+                    httpx.HTTPStatusError,
+                    httpx.TransportError,
+                ) as exc:
+                    if isinstance(exc, httpx.HTTPStatusError):
+                        status_code = exc.response.status_code
 
-                    if status_code != 429 and status_code < 500:
-                        raise
+                        if status_code != 429 and status_code < 500:
+                            raise
 
-                    retryable_error = exc
-
-                except httpx.TransportError as exc:
-                    retryable_error = exc
-
-                if retryable_error is not None:
                     failures += 1
 
                     if failures >= MAX_FAILURES:
-                        raise retryable_error
+                        raise
 
                     await asyncio.sleep(retry_delay)
-                    retry_delay = min(retry_delay * 2, MAX_DELAY)
+                    retry_delay = min(
+                        retry_delay * 2,
+                        POLL_MAX_DELAY,
+                    )
                     continue
 
                 failures = 0
-                retry_delay = START_DELAY
+                retry_delay = POLL_RETRY_DELAY
 
                 if result["done"]:
                     if "error" in result:
@@ -125,4 +136,4 @@ async def get_transcription(operation_id: str) -> str:
 
                     return text
 
-                await asyncio.sleep(5)
+                await asyncio.sleep(POLL_INTERVAL)
