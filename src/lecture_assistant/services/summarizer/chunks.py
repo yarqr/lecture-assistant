@@ -159,8 +159,13 @@ async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
     plan_prompt = PLAN_PROMPT.format(last=len(blocks) - 1)
     plan_prompt += f"\n<транскрипция>\n{numbered}\n</транскрипция>"
 
+    try:
+        raw = await ask(PLAN_PROMPT + numbered)
+    except RuntimeError:
+        raw = ""
+
     title, sections, glossary = parse_plan(
-        await ask(plan_prompt),
+        raw,
         len(blocks),
     )
 
