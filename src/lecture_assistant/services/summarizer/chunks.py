@@ -12,7 +12,7 @@ from lecture_assistant.services.summarizer.config import (
     TAIL,
 )
 
-CHUNK_CHARS = 40_000
+CHUNK_CHARS = 20_000
 BLOCK_CHARS = 1_000
 
 Ask = Callable[[str], Coroutine[Any, Any, str]]
