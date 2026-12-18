@@ -24,6 +24,7 @@ from lecture_assistant.services.summarizer.config import (
 async def _update_lecture_status(
     lecture_event: LectureEvent, broker: NatsBroker, status: LectureStatus
 ) -> LectureInfo:
+    """Обновление статуса лекции в kv"""
     key_value = await broker.key_value("lecture-info", declare=False)
     entry = await key_value.get(str(lecture_event.job_id))
     lecture_info = LectureInfo.model_validate_json(cast(bytes, entry.value))
@@ -42,6 +43,7 @@ async def summarizing(
     llm_model: Annotated[str, Context("llm_model")],
     llm_url: Annotated[str, Context("llm_url")],
 ) -> None:
+    """Рабочая функция сервиса"""
     lecture_info = await _update_lecture_status(
         lecture_event, broker, LectureStatus.SUMMARIZING
     )
