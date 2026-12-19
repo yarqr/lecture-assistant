@@ -19,7 +19,7 @@ Ask = Callable[[str], Coroutine[Any, Any, str]]
 
 
 def make_blocks(text: str) -> list[str]:
-    """Склеивает строки транскрипта (фразы SpeechKit) в блоки ~BLOCK_CHARS."""
+    """Разделяет транскрипцию на блоки (по размеру)"""
 
     blocks, current = [], ""
     for line in text.splitlines():
@@ -28,13 +28,33 @@ def make_blocks(text: str) -> list[str]:
             if len(current) >= BLOCK_CHARS:
                 blocks.append(current)
                 current = ""
-    return [*blocks, current] if current else blocks
+    return blocks + [current] if current else blocks
 
 
 def parse_plan(raw: str, block_count: int) -> tuple[str, list[tuple[int, str]], str]:
-    """Возвращает (название, [(первый блок, название раздела)], глоссарий).
+    """
+    Для плана формата:
 
-    Мусор в ответе модели не фатален: без разделов лекция режется по размеру.
+    Название: name
+    [B0] | intro
+    [Bi] | header1
+    [Bj] | header2
+    Глоссарий:
+    термин - определение
+
+    результат:
+    (
+        name,
+        [
+            (0, intro)
+            (i, header1)
+            (j, header2)
+        ],
+
+        термин - определение
+
+    )
+
     """
     title = re.search(r"^Название:\s*(.+)$", raw, re.MULTILINE)
     found = {
@@ -43,7 +63,7 @@ def parse_plan(raw: str, block_count: int) -> tuple[str, list[tuple[int, str]], 
         if int(m[1]) < block_count
     }
     items = sorted(found.items())
-    sections = items if items and items[0][0] == 0 else [(0, ""), *items]
+    sections = items if items and items[0][0] == 0 else [(0, "")] + items
     glossary = re.search(r"Глоссарий:\s*(.*)", raw, re.DOTALL)
     return (
         title[1].strip() if title else "",
@@ -74,8 +94,10 @@ def build_prompt(base: str, note: str, text: str) -> str:
     return f"{base}\n{note}\n<транскрипция>\n{text}\n</транскрипция>\n\n{TAIL}"
 
 
-def normalize_math(md: str) -> str:
-    """Модель иногда пишет \\( \\) и \\[ \\] вместо $ и $$: приводим к одному виду."""
+async def ask_md(prompt: str, ask: Ask) -> str:
+    """Модель иногда пишет \\( \\) и \\[ \\] вместо $ и $$.
+    Приводим LaTeX к одному виду."""
+    md = await ask(prompt)
     md = re.sub(
         r"(?<!\\)\\\[((?:(?!\n\n).)+?)(?<!\\)\\\]",
         lambda m: f"\n\n$$\n{m[1].strip()}\n$$\n\n",
@@ -88,13 +110,6 @@ def normalize_math(md: str) -> str:
         md,
         flags=re.S,
     )
-    return re.sub(r"\n{3,}", "\n\n", md)
-
-
-async def ask_md(prompt: str, ask: Ask) -> str:
-    """Пробуем причесать непрерванный конспект."""
-    md = normalize_math(await ask(prompt))
-
     return md
 
 
@@ -142,7 +157,15 @@ async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
 
     blocks = make_blocks(text)
 
-    numbered = "\n".join(f"[B{i}] {' '.join(b.split())}" for i, b in enumerate(blocks))
+    numbered_blocks = []
+
+    for i, block in enumerate(blocks):
+        cleaned_block = " ".join(block.split())
+        numbered_block = f"[B{i}] {cleaned_block}"
+
+        numbered_blocks.append(numbered_block)
+
+    numbered = "\n".join(numbered_blocks)
 
     plan_prompt = PLAN_PROMPT.format(last=len(blocks) - 1)
     plan_prompt += f"\n<транскрипция>\n{numbered}\n</транскрипция>"
