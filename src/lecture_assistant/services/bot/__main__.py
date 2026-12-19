@@ -1,3 +1,5 @@
+"""Точка входа бота."""
+
 import asyncio
 import os
 
@@ -20,6 +22,7 @@ from lecture_assistant.services.bot.workers import send_lecture, update_lecture_
 
 
 async def main() -> None:
+    """Настройка бота и обработчиков событий."""
     session = AiohttpSession(
         api=TelegramAPIServer.from_base("http://telegram-bot-api:8081", is_local=True)
     )
