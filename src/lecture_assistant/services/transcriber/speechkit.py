@@ -1,5 +1,4 @@
 import asyncio
-import os
 from typing import cast
 
 import httpx
@@ -32,10 +31,10 @@ def get_retry_after(response: httpx.Response) -> float | None:
         return None
 
 
-async def start_recognition(audio_url: str) -> str:
+async def start_recognition(audio_url: str, api_key: str, folder_id: str) -> str:
     headers = {
-        "Authorization": f"Api-Key {os.environ['STT_API_KEY']}",
-        "x-folder-id": os.environ["YANDEX_FOLDER_ID"],
+        "Authorization": f"Api-Key {api_key}",
+        "x-folder-id": folder_id,
         "Content-Type": "application/json",
     }
 
@@ -86,9 +85,9 @@ async def start_recognition(audio_url: str) -> str:
     return operation_id
 
 
-async def get_transcription(operation_id: str) -> str:
+async def get_transcription(operation_id: str, api_key: str) -> str:
     headers = {
-        "Authorization": f"Api-Key {os.environ['STT_API_KEY']}",
+        "Authorization": f"Api-Key {api_key}",
     }
 
     async with httpx.AsyncClient(timeout=30.0) as client:

@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -8,20 +7,25 @@ if TYPE_CHECKING:
     from mypy_boto3_s3.client import S3Client
 
 
-def _client() -> "S3Client":
+def _client(access_key_id: str, secret_access_key: str) -> "S3Client":
 
     return boto3.client(
         service_name="s3",
         endpoint_url="https://storage.yandexcloud.net",
-        aws_access_key_id=os.environ["YANDEX_ACCESS_KEY_ID"],
-        aws_secret_access_key=os.environ["YANDEX_SECRET_ACCESS_KEY"],
+        aws_access_key_id=access_key_id,
+        aws_secret_access_key=secret_access_key,
         region_name="ru-central1",
     )
 
 
-def upload_audio(file_path: Path, object_name: str) -> str:
-    s3 = _client()
-    bucket_name = os.environ["YANDEX_BUCKET_NAME"]
+def upload_audio(
+    file_path: Path,
+    object_name: str,
+    access_key_id: str,
+    secret_access_key: str,
+    bucket_name: str,
+) -> str:
+    s3 = _client(access_key_id, secret_access_key)
 
     s3.upload_file(
         str(file_path),
@@ -39,9 +43,13 @@ def upload_audio(file_path: Path, object_name: str) -> str:
     )
 
 
-def delete_audio(object_name: str) -> None:
-    s3 = _client()
-    bucket_name = os.environ["YANDEX_BUCKET_NAME"]
+def delete_audio(
+    object_name: str,
+    access_key_id: str,
+    secret_access_key: str,
+    bucket_name: str,
+) -> None:
+    s3 = _client(access_key_id, secret_access_key)
 
     s3.delete_object(
         Bucket=bucket_name,

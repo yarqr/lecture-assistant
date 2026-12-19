@@ -2,8 +2,9 @@ import asyncio
 import tempfile
 from contextlib import suppress
 from pathlib import Path
-from typing import cast
+from typing import Annotated, cast
 
+from faststream import Context
 from faststream.nats import NatsMessage
 from faststream.nats.annotations import NatsBroker
 
@@ -22,20 +23,37 @@ from lecture_assistant.services.transcriber.yandex_storage import (
 )
 
 
-async def _recognize(mp3_path: Path, object_name: str) -> str:
+async def _recognize(
+    mp3_path: Path,
+    object_name: str,
+    stt_api_key: str,
+    yandex_folder_id: str,
+    yandex_access_key_id: str,
+    yandex_secret_access_key: str,
+    yandex_bucket_name: str,
+) -> str:
     try:
         audio_url = await asyncio.to_thread(
             upload_audio,
             mp3_path,
             object_name,
+            yandex_access_key_id,
+            yandex_secret_access_key,
+            yandex_bucket_name,
         )
 
-        operation_id = await start_recognition(audio_url)
-        return await get_transcription(operation_id)
+        operation_id = await start_recognition(audio_url, stt_api_key, yandex_folder_id)
+        return await get_transcription(operation_id, stt_api_key)
 
     finally:
         with suppress(Exception):
-            await asyncio.to_thread(delete_audio, object_name)
+            await asyncio.to_thread(
+                delete_audio,
+                object_name,
+                yandex_access_key_id,
+                yandex_secret_access_key,
+                yandex_bucket_name,
+            )
 
 
 async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
@@ -68,6 +86,11 @@ async def transcribe_lecture(
     lecture_event: LectureEvent,
     broker: NatsBroker,
     msg: NatsMessage,
+    stt_api_key: Annotated[str, Context("stt_api_key")],
+    yandex_folder_id: Annotated[str, Context("yandex_folder_id")],
+    yandex_access_key_id: Annotated[str, Context("yandex_access_key_id")],
+    yandex_secret_access_key: Annotated[str, Context("yandex_secret_access_key")],
+    yandex_bucket_name: Annotated[str, Context("yandex_bucket_name")],
 ) -> None:
 
     job_id = lecture_event.job_id
@@ -103,7 +126,15 @@ async def transcribe_lecture(
             await convert_audio_to_mp3(lecture_path, mp3_path)
             mp3_object_name = f"{job_id}.mp3"
 
-            transcript = await _recognize(mp3_path, mp3_object_name)
+            transcript = await _recognize(
+                mp3_path,
+                mp3_object_name,
+                stt_api_key=stt_api_key,
+                yandex_folder_id=yandex_folder_id,
+                yandex_access_key_id=yandex_access_key_id,
+                yandex_secret_access_key=yandex_secret_access_key,
+                yandex_bucket_name=yandex_bucket_name,
+            )
 
         file_name = f"{job_id}.txt"
         await object_storage.put(file_name, transcript.encode())
