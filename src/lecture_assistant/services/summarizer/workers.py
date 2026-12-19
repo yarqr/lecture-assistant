@@ -88,7 +88,7 @@ class _Transient(RuntimeError):
 
 
 _TRANSIENT = (_Transient, aiohttp.ClientError, TimeoutError)
-# Одновременных запросов к LLM на весь процесс (все лекции и все куски).
+
 _LLM_SLOTS = asyncio.Semaphore(3)
 
 
