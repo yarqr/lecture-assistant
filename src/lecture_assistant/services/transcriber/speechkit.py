@@ -75,7 +75,7 @@ class SpeechKit:
     async def _client(self) -> AsyncIterator[_SpeechKitClient]:
         async with aiohttp.ClientSession(
             headers={"Authorization": f"Api-Key {self._api_key}"},
-            timeout=aiohttp.ClientTimeout(total=30),
+            timeout=aiohttp.ClientTimeout(total=30, sock_connect=10),
         ) as session:
             yield _SpeechKitClient(base_url=RECOGNIZE_BASE_URL, session=session)
 
@@ -140,7 +140,12 @@ class SpeechKit:
             while True:
                 try:
                     result = await client.get_operation(operation_id)
-                except (SpeechKitHttpError, aiohttp.ClientError, ValueError) as e:
+                except (
+                    SpeechKitHttpError,
+                    aiohttp.ClientError,
+                    TimeoutError,
+                    ValueError,
+                ) as e:
                     wait = retry_delay
                     if isinstance(e, SpeechKitHttpError):
                         if e.status_code != 429 and e.status_code < 500:
