@@ -55,13 +55,9 @@ async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-
-    _, stderr = await process.communicate()
-
-    if process.returncode != 0:
-        raise RuntimeError(
-            f"FFmpeg conversion failed: {stderr.decode(errors='replace')}"
-        )
+    return_code = await process.wait()
+    if return_code != 0:
+        raise RuntimeError("FFmpeg process failed")
 
 
 async def transcribe_lecture(
