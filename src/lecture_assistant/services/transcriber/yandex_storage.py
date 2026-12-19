@@ -35,7 +35,6 @@ class YandexStorage:
                 self._bucket_name,
                 object_name,
             )
-
             return await s3.generate_presigned_url(
                 "get_object",
                 Params={
