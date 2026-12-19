@@ -24,7 +24,16 @@ from lecture_assistant.services.summarizer.config import (
 async def _update_lecture_status(
     lecture_event: LectureEvent, broker: NatsBroker, status: LectureStatus
 ) -> LectureInfo:
-    """Обновление статуса лекции в kv"""
+    """
+
+    :param lecture_event: событие с определенной лекцией
+    :param broker: брокер NATS JetStream
+    :param status: новый статус лекции
+
+    обновляет статус обработки конкретной (job_id) лекции
+
+    :return: информация о конкретной лекции
+    """
     key_value = await broker.key_value("lecture-info", declare=False)
     entry = await key_value.get(str(lecture_event.job_id))
     lecture_info = LectureInfo.model_validate_json(cast(bytes, entry.value))
@@ -43,7 +52,21 @@ async def summarizing(
     llm_model: Annotated[str, Context("llm_model")],
     llm_url: Annotated[str, Context("llm_url")],
 ) -> None:
-    """Рабочая функция сервиса"""
+    """
+
+    :param lecture_event: событие с определенной лекцией
+    :param broker: брокер NATS JetStream
+    :param msg: сообщение о действии с определенной лекцией
+    :param llm_api_key: ключ api LLM
+    :param llm_model: языковая модель
+    :param llm_url: адрес провайдера LLM
+
+    Рабочая функция микросервиса. Управляет обновлением статуса
+    объекта, с которым работает, формированием конспекта лекции,
+    записью его в object storage в виде .md файла, публикацией сообщения
+    об окончании процесса суммаризации
+    :return:
+    """
     lecture_info = await _update_lecture_status(
         lecture_event, broker, LectureStatus.SUMMARIZING
     )
@@ -84,7 +107,7 @@ async def summarizing(
 
 
 class _Transient(RuntimeError):
-    """Временный отказ провайдера (например, 503 queue_exhausted): стоит повторить."""
+    """Временные ошибки провайдера, при которых имеет смысл повторять запросы"""
 
 
 _TRANSIENT = (_Transient, aiohttp.ClientError, TimeoutError)
@@ -93,6 +116,18 @@ _LLM_SLOTS = asyncio.Semaphore(3)
 
 
 async def llm_request(prompt: str, api_key: str, model: str, base_url: str) -> str:
+    """
+
+    :param prompt: промпт к LLM
+    :param api_key: ключ api LLM
+    :param model: языковая модель
+    :param base_url: адрес провайдера LLM
+
+    Выполняет один или несколько (при возникновении ошибок провайдера) запросов
+    к провайдеру языковой модели
+
+    :return: ответ LLM
+    """
     for delay in (5, 10, 20, 40):
         try:
             async with _LLM_SLOTS:
@@ -104,6 +139,17 @@ async def llm_request(prompt: str, api_key: str, model: str, base_url: str) -> s
 
 
 async def _llm_once(prompt: str, api_key: str, model: str, base_url: str) -> str:
+    """
+
+    :param prompt: промпт к LLM
+    :param api_key: ключ api LLM
+    :param model: языковая модель
+    :param base_url: адрес провайдера LLM
+
+    одиночный запрос к провайдеру интерфейса языковой модели
+
+    :return: ответ LLM
+    """
     timeout = aiohttp.ClientTimeout(total=900, connect=10)
 
     async with (
@@ -149,6 +195,17 @@ async def _write_summary(
     content: str,
     object_storage: ObjectStore,
 ) -> LectureEvent:
+    """
+
+    :param job_id: id операции
+    :param content: markdown разметка конспекта
+    :param object_storage: хранилище файлов
+
+    записывает markdown в .md файл и сохраняет его в
+    object storage
+
+    :return: новое событие с конкретной лекцией
+    """
     await object_storage.put(
         f"{job_id}.md",
         content.encode("utf-8"),
