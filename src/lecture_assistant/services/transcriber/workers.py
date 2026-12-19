@@ -28,18 +28,14 @@ async def _recognize(
     yandex_storage: YandexStorage,
 ) -> str:
     try:
-        audio_url = await asyncio.to_thread(
-            yandex_storage.upload_audio,
-            mp3_path,
-            object_name,
-        )
+        audio_url = await yandex_storage.upload_audio(mp3_path, object_name)
 
         operation_id = await start_recognition(audio_url, stt_api_key, yandex_folder_id)
         return await get_transcription(operation_id, stt_api_key)
 
     finally:
         with suppress(Exception):
-            await asyncio.to_thread(yandex_storage.delete_audio, object_name)
+            await yandex_storage.delete_audio(object_name)
 
 
 async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
