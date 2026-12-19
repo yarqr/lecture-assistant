@@ -26,11 +26,11 @@ _UPLOAD_MEDIA_SEMAPHORE = asyncio.Semaphore(5)
 
 
 async def cmd_start(msg: Message) -> None:
-    await msg.answer(START_MESSAGE_TEXT)
+    await msg.reply(START_MESSAGE_TEXT)
 
 
 async def incorrect_input(msg: Message) -> None:
-    await msg.answer(INCORRECT_INPUT_MESSAGE_TEXT)
+    await msg.reply(INCORRECT_INPUT_MESSAGE_TEXT)
 
 
 async def _ffmpeg_process(original_path: Path, result_path: Path) -> int:
