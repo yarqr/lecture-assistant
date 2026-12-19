@@ -17,10 +17,7 @@ from lecture_assistant.services.transcriber.speechkit import (
     get_transcription,
     start_recognition,
 )
-from lecture_assistant.services.transcriber.yandex_storage import (
-    delete_audio,
-    upload_audio,
-)
+from lecture_assistant.services.transcriber.yandex_storage import YandexStorage
 
 
 async def _recognize(
@@ -28,18 +25,13 @@ async def _recognize(
     object_name: str,
     stt_api_key: str,
     yandex_folder_id: str,
-    yandex_access_key_id: str,
-    yandex_secret_access_key: str,
-    yandex_bucket_name: str,
+    yandex_storage: YandexStorage,
 ) -> str:
     try:
         audio_url = await asyncio.to_thread(
-            upload_audio,
+            yandex_storage.upload_audio,
             mp3_path,
             object_name,
-            yandex_access_key_id,
-            yandex_secret_access_key,
-            yandex_bucket_name,
         )
 
         operation_id = await start_recognition(audio_url, stt_api_key, yandex_folder_id)
@@ -47,13 +39,7 @@ async def _recognize(
 
     finally:
         with suppress(Exception):
-            await asyncio.to_thread(
-                delete_audio,
-                object_name,
-                yandex_access_key_id,
-                yandex_secret_access_key,
-                yandex_bucket_name,
-            )
+            await asyncio.to_thread(yandex_storage.delete_audio, object_name)
 
 
 async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
@@ -88,9 +74,7 @@ async def transcribe_lecture(
     msg: NatsMessage,
     stt_api_key: Annotated[str, Context("stt_api_key")],
     yandex_folder_id: Annotated[str, Context("yandex_folder_id")],
-    yandex_access_key_id: Annotated[str, Context("yandex_access_key_id")],
-    yandex_secret_access_key: Annotated[str, Context("yandex_secret_access_key")],
-    yandex_bucket_name: Annotated[str, Context("yandex_bucket_name")],
+    yandex_storage: Annotated[YandexStorage, Context("yandex_storage")],
 ) -> None:
 
     job_id = lecture_event.job_id
@@ -131,9 +115,7 @@ async def transcribe_lecture(
                 mp3_object_name,
                 stt_api_key=stt_api_key,
                 yandex_folder_id=yandex_folder_id,
-                yandex_access_key_id=yandex_access_key_id,
-                yandex_secret_access_key=yandex_secret_access_key,
-                yandex_bucket_name=yandex_bucket_name,
+                yandex_storage=yandex_storage,
             )
 
         file_name = f"{job_id}.txt"

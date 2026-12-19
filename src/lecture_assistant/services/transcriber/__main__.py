@@ -5,6 +5,7 @@ from faststream import FastStream
 from faststream.nats import JStream, NatsBroker, PullSub
 
 from lecture_assistant.services.transcriber.workers import transcribe_lecture
+from lecture_assistant.services.transcriber.yandex_storage import YandexStorage
 
 
 async def main() -> None:
@@ -12,12 +13,13 @@ async def main() -> None:
     broker.context.set_global("stt_api_key", os.environ["STT_API_KEY"])
     broker.context.set_global("yandex_folder_id", os.environ["YANDEX_FOLDER_ID"])
     broker.context.set_global(
-        "yandex_access_key_id", os.environ["YANDEX_ACCESS_KEY_ID"]
+        "yandex_storage",
+        YandexStorage(
+            access_key_id=os.environ["YANDEX_ACCESS_KEY_ID"],
+            secret_access_key=os.environ["YANDEX_SECRET_ACCESS_KEY"],
+            bucket_name=os.environ["YANDEX_BUCKET_NAME"],
+        ),
     )
-    broker.context.set_global(
-        "yandex_secret_access_key", os.environ["YANDEX_SECRET_ACCESS_KEY"]
-    )
-    broker.context.set_global("yandex_bucket_name", os.environ["YANDEX_BUCKET_NAME"])
 
     lecture_events_stream = JStream("lecture-events", declare=False)
     broker.subscriber(
