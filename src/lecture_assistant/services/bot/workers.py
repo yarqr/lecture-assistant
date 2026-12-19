@@ -1,3 +1,5 @@
+"""Обработчики задач бота для работы с лекциями."""
+
 import tempfile
 from contextlib import suppress
 from pathlib import Path
@@ -16,6 +18,7 @@ from lecture_assistant.infrastructure.utils import report_lecture_failure
 async def update_lecture_status(
     lecture_event: LectureEvent, broker: NatsBroker, bot: Annotated[Bot, Context("bot")]
 ) -> None:
+    """Обновление сообщения в соответствии с текущим статусом лекции."""
     key_value = await broker.key_value("lecture-info", declare=False)
 
     entry = await key_value.get(str(lecture_event.job_id))
@@ -39,6 +42,7 @@ async def update_lecture_status(
 async def send_lecture(
     lecture_event: LectureEvent, broker: NatsBroker, bot: Annotated[Bot, Context("bot")]
 ) -> None:
+    """Отправление готового конспекта пользователю и обновление статуса задачи."""
     key_value = await broker.key_value("lecture-info", declare=False)
 
     entry = await key_value.get(str(lecture_event.job_id))

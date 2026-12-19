@@ -1,3 +1,5 @@
+"""Обработчики входящих сообщений бота."""
+
 import asyncio
 import tempfile
 from pathlib import Path
@@ -26,14 +28,17 @@ _UPLOAD_MEDIA_SEMAPHORE = asyncio.Semaphore(5)
 
 
 async def cmd_start(msg: Message) -> None:
+    """Приветственное сообщение."""
     await msg.reply(START_MESSAGE_TEXT)
 
 
 async def incorrect_input(msg: Message) -> None:
+    """Сообщение пользователю о неподдерживаемом формате."""
     await msg.reply(INCORRECT_INPUT_MESSAGE_TEXT)
 
 
 async def _ffmpeg_process(original_path: Path, result_path: Path) -> int:
+    """Извлечение аудиодорожки из видео."""
     convert_process = await asyncio.create_subprocess_exec(
         "ffmpeg",
         "-loglevel",
@@ -58,6 +63,7 @@ async def _upload_media(
     *,
     ffmpeg_required: bool,
 ) -> None:
+    """Загрузка медиа, его сохранение и публикация события начала обработки."""
     job_id = uuid4()
     final_lecture_info = LectureInfo(
         chat_id=status_message.chat.id,
@@ -114,6 +120,7 @@ async def handle_media(
     broker: NatsBroker,
     bg_runner: BackgroundRunner,
 ) -> None:
+    """Приём медиафайла и запуск его фоновой загрузки."""
     media = cast(
         Downloadable,
         msg.audio or msg.voice or msg.video or msg.video_note or msg.document,
