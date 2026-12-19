@@ -36,7 +36,10 @@ async def _recognize(
 async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
     process = await asyncio.create_subprocess_exec(
         "ffmpeg",
+        "-nostdin",
         "-y",
+        "-loglevel",
+        "error",
         "-i",
         str(input_path),
         "-vn",
@@ -47,12 +50,9 @@ async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
         "-b:a",
         "64k",
         str(output_path),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
     )
-    return_code = await process.wait()
-    if return_code != 0:
-        raise RuntimeError("FFmpeg process failed")
+    if await process.wait() != 0:
+        raise RuntimeError(f"FFmpeg process failed with code {process.returncode}")
 
 
 async def transcribe_lecture(
