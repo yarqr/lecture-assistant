@@ -2,7 +2,7 @@ from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import aioboto3
+from aioboto3 import Session
 
 if TYPE_CHECKING:
     from types_aiobotocore_s3 import S3Client
@@ -16,7 +16,7 @@ class YandexStorage:
         bucket_name: str,
     ) -> None:
         self._bucket_name = bucket_name
-        self._session = aioboto3.Session(
+        self._session = Session(
             aws_access_key_id=access_key_id,
             aws_secret_access_key=secret_access_key,
             region_name="ru-central1",
