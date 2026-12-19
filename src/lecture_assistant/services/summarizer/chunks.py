@@ -109,6 +109,13 @@ def chunk_ranges(sizes: list[int], starts: list[int]) -> list[tuple[int, int]]:
 
 
 def build_prompt(base: str, note: str, text: str) -> str:
+    """
+
+    :param base: базовый промпт
+    :param note: пояснение для чанка (части)
+    :param text: транскрипция части
+    :return: финальный промпт для чанка (части) лекции
+    """
     return f"{base}\n{note}\n<транскрипция>\n{text}\n</транскрипция>\n\n{TAIL}"
 
 
@@ -152,7 +159,7 @@ def build_chunk_prompt(
 ) -> str:
     """
 
-    :param base_prompt:
+    :param base_prompt: промпт
     :param i: номер текущей части
     :param a: индекс первого блока в части
     :param b: индекс первого блока после этой части
