@@ -74,3 +74,17 @@ docker compose --env-file .env -f deploy/docker-compose.yaml down
 1. Откройте диалог с ботом и отправьте `/start`.
 2. Отправьте аудио или видео.
 3. Дождитесь, пока статус в сообщении дойдёт до `✅ Готово!`. В ответ придёт файл `lecture.md`.
+
+## Тестирование
+
+Установите зависимости для разработки (нужен [uv](https://docs.astral.sh/uv/)):
+
+```bash
+uv sync --all-groups
+```
+
+Запуск тестов:
+
+```bash
+uv run pytest
+```
