@@ -59,6 +59,7 @@ async def send_lecture(
                 FSInputFile(
                     lecture_path, f"lecture{Path(lecture_event.file_name).suffix}"
                 ),
+                reply_to_message_id=lecture_info.message_id,
             )
 
     lecture_info.status = LectureStatus.COMPLETED
