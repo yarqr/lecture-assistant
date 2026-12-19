@@ -110,7 +110,7 @@ async def ask_md(prompt: str, ask: Ask) -> str:
         md,
         flags=re.S,
     )
-    return md
+    return re.sub(r"\n{3,}", "\n\n", md)
 
 
 def build_chunk_prompt(
