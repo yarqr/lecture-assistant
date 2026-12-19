@@ -1,3 +1,5 @@
+"""Разбиение транскрипции лекции на чанки и формирование конспекта через LLM."""
+
 import asyncio
 import math
 import re
@@ -19,14 +21,12 @@ Ask = Callable[[str], Coroutine[Any, Any, str]]
 
 
 def make_blocks(text: str) -> list[str]:
-    """
-    :param text: транскрипция
+    """Разделяет транскрипцию на блоки по размеру.
 
-    Разделяет транскрипцию на блоки (по размеру)
+    :param text: транскрипция
 
     :return: list[str] - массив из блоков
     """
-
     blocks, current = [], ""
     for line in text.splitlines():
         if line.strip():
@@ -38,7 +38,8 @@ def make_blocks(text: str) -> list[str]:
 
 
 def parse_plan(raw: str, block_count: int) -> tuple[str, list[tuple[int, str]], str]:
-    """
+    """Разбирает ответ LLM с планом лекции.
+
     :param block_count:
     :param raw: план следующего формата:
 
@@ -82,7 +83,7 @@ def parse_plan(raw: str, block_count: int) -> tuple[str, list[tuple[int, str]], 
 
 
 def chunk_ranges(sizes: list[int], starts: list[int]) -> list[tuple[int, int]]:
-    """
+    """Делит блоки на чанки, не разрывая смысловые разделы.
 
     :param sizes: количество символов в каждом блоке кода
     :param starts: индексы блоков, которые являются началом смыслового раздела
@@ -109,7 +110,7 @@ def chunk_ranges(sizes: list[int], starts: list[int]) -> list[tuple[int, int]]:
 
 
 def build_prompt(base: str, note: str, text: str) -> str:
-    """
+    """Собирает финальный промпт для чанка лекции.
 
     :param base: базовый промпт
     :param note: пояснение для чанка (части)
@@ -120,7 +121,8 @@ def build_prompt(base: str, note: str, text: str) -> str:
 
 
 async def ask_md(prompt: str, ask: Ask) -> str:
-    """
+    r"""Выполняет промпт к LLM и приводит LaTeX в ответе к единому виду.
+
     :param prompt: промпт к LLM
     :param ask: функция, принимающая на вход строку, и возвращающая строку
 
@@ -157,7 +159,7 @@ def build_chunk_prompt(
     title: str,
     glossary: str,
 ) -> str:
-    """
+    """Формирует промпт для одного чанка лекции.
 
     :param base_prompt: промпт
     :param i: номер текущей части
@@ -201,7 +203,8 @@ def build_chunk_prompt(
 
 
 async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
-    """
+    """Формирует конспект лекции по транскрипции.
+
     :param text: полный текст (транскрипция) лекции
     :param ask: функция, отправляющая запросы к LLM
     :param base_prompt: основной промпт

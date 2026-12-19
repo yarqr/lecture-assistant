@@ -35,6 +35,7 @@ class SpeechKitHttpError(RuntimeError):
     """Ошибка HTTP-ответа SpeechKit с кодом статуса и значением Retry-After."""
 
     def __init__(self, status_code: int, retry_after: float | None) -> None:
+        """Задание атрибутов ошибки."""
         super().__init__(f"SpeechKit responded with HTTP {status_code}")
         self.status_code = status_code
         self.retry_after = retry_after
@@ -161,6 +162,7 @@ class SpeechKit:
         Raises:
             RuntimeError: если в результате ошибка, нет фрагментов
                 или текст пустой.
+
         """
         if "error" in result:
             raise RuntimeError(f"SpeechKit recognition failed: {result['error']}")

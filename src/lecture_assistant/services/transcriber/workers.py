@@ -49,6 +49,7 @@ async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
 
     Raises:
         RuntimeError: если ffmpeg завершился с ненулевым кодом.
+
     """
     process = await asyncio.create_subprocess_exec(
         "ffmpeg",
