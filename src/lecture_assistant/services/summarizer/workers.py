@@ -93,6 +93,7 @@ _LLM_SLOTS = asyncio.Semaphore(3)
 
 
 async def llm_request(prompt: str, api_key: str, model: str, base_url: str) -> str:
+    """Серия запросов"""
     for delay in (5, 10, 20, 40):
         try:
             async with _LLM_SLOTS:
