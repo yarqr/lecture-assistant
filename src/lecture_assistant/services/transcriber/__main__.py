@@ -4,14 +4,20 @@ import os
 from faststream import FastStream
 from faststream.nats import JStream, NatsBroker, PullSub
 
+from lecture_assistant.services.transcriber.speechkit import SpeechKit
 from lecture_assistant.services.transcriber.workers import transcribe_lecture
 from lecture_assistant.services.transcriber.yandex_storage import YandexStorage
 
 
 async def main() -> None:
     broker = NatsBroker(os.environ["NATS_DSN"])
-    broker.context.set_global("stt_api_key", os.environ["STT_API_KEY"])
-    broker.context.set_global("yandex_folder_id", os.environ["YANDEX_FOLDER_ID"])
+    broker.context.set_global(
+        "speechkit",
+        SpeechKit(
+            api_key=os.environ["STT_API_KEY"],
+            folder_id=os.environ["YANDEX_FOLDER_ID"],
+        ),
+    )
     broker.context.set_global(
         "yandex_storage",
         YandexStorage(

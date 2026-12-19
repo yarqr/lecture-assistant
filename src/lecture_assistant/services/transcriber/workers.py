@@ -13,26 +13,21 @@ from lecture_assistant.infrastructure.utils import (
     keep_lecture_process_alive,
     report_lecture_failure,
 )
-from lecture_assistant.services.transcriber.speechkit import (
-    get_transcription,
-    start_recognition,
-)
+from lecture_assistant.services.transcriber.speechkit import SpeechKit
 from lecture_assistant.services.transcriber.yandex_storage import YandexStorage
 
 
 async def _recognize(
     mp3_path: Path,
     object_name: str,
-    stt_api_key: str,
-    yandex_folder_id: str,
+    *,
+    speechkit: SpeechKit,
     yandex_storage: YandexStorage,
 ) -> str:
     try:
         audio_url = await yandex_storage.upload_audio(mp3_path, object_name)
-
-        operation_id = await start_recognition(audio_url, stt_api_key, yandex_folder_id)
-        return await get_transcription(operation_id, stt_api_key)
-
+        operation_id = await speechkit.start_recognition(audio_url)
+        return await speechkit.get_transcription(operation_id)
     finally:
         with suppress(Exception):
             await yandex_storage.delete_audio(object_name)
@@ -64,8 +59,7 @@ async def transcribe_lecture(
     lecture_event: LectureEvent,
     broker: NatsBroker,
     msg: NatsMessage,
-    stt_api_key: Annotated[str, Context("stt_api_key")],
-    yandex_folder_id: Annotated[str, Context("yandex_folder_id")],
+    speechkit: Annotated[SpeechKit, Context("speechkit")],
     yandex_storage: Annotated[YandexStorage, Context("yandex_storage")],
 ) -> None:
 
@@ -105,8 +99,7 @@ async def transcribe_lecture(
             transcript = await _recognize(
                 mp3_path,
                 mp3_object_name,
-                stt_api_key=stt_api_key,
-                yandex_folder_id=yandex_folder_id,
+                speechkit=speechkit,
                 yandex_storage=yandex_storage,
             )
 

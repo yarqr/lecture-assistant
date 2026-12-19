@@ -34,8 +34,9 @@ summarizer = [
 ]
 transcriber = [
     "aioboto3>=15.5.0",
+    "aiohttp>=3.14.5",
+    "descanso>=0.8.0",
     "faststream[nats]>=0.7.9",
-    "httpx>=0.29.0",
 ]
 
 [tool.mypy]
