@@ -1,3 +1,5 @@
+"""Обработчик событий суммаризации лекции."""
+
 import asyncio
 from io import BytesIO
 from typing import Annotated, cast
@@ -24,7 +26,7 @@ from lecture_assistant.services.summarizer.config import (
 async def _update_lecture_status(
     lecture_event: LectureEvent, broker: NatsBroker, status: LectureStatus
 ) -> LectureInfo:
-    """
+    """Обновление статуса лекции.
 
     :param lecture_event: событие с определенной лекцией
     :param broker: брокер NATS JetStream
@@ -52,7 +54,7 @@ async def summarizing(
     llm_model: Annotated[str, Context("llm_model")],
     llm_url: Annotated[str, Context("llm_url")],
 ) -> None:
-    """
+    """Формирует конспект лекции и сохраняет его в object storage.
 
     :param lecture_event: событие с определенной лекцией
     :param broker: брокер NATS JetStream
@@ -107,7 +109,7 @@ async def summarizing(
 
 
 class _Transient(RuntimeError):
-    """Временные ошибки провайдера, при которых имеет смысл повторять запросы"""
+    """Временные ошибки провайдера, при которых имеет смысл повторять запросы."""
 
 
 _TRANSIENT = (_Transient, aiohttp.ClientError, TimeoutError)
@@ -116,7 +118,7 @@ _LLM_SLOTS = asyncio.Semaphore(3)
 
 
 async def llm_request(prompt: str, api_key: str, model: str, base_url: str) -> str:
-    """
+    """Выполняет запрос к LLM с повторами при временных ошибках провайдера.
 
     :param prompt: промпт к LLM
     :param api_key: ключ api LLM
@@ -139,7 +141,7 @@ async def llm_request(prompt: str, api_key: str, model: str, base_url: str) -> s
 
 
 async def _llm_once(prompt: str, api_key: str, model: str, base_url: str) -> str:
-    """
+    """Одиночный запрос к ИИ модели.
 
     :param prompt: промпт к LLM
     :param api_key: ключ api LLM
@@ -195,7 +197,7 @@ async def _write_summary(
     content: str,
     object_storage: ObjectStore,
 ) -> LectureEvent:
-    """
+    """Сохраняет конспект в object storage.
 
     :param job_id: id операции
     :param content: markdown разметка конспекта

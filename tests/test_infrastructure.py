@@ -1,3 +1,5 @@
+"""Тесты вспомогательных функций обработки лекций."""
+
 import asyncio
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -14,6 +16,7 @@ from lecture_assistant.infrastructure.utils import (
 
 @pytest.mark.asyncio
 async def test_report_failure_passes_without_error():
+    """Без исключения статус не меняется и событие не публикуется."""
     broker = AsyncMock()
     info = LectureInfo(chat_id=1, message_id=2, status=LectureStatus.UPLOADED)
 
@@ -25,6 +28,7 @@ async def test_report_failure_passes_without_error():
 
 @pytest.mark.asyncio
 async def test_report_failure_marks_failed_and_reraises():
+    """Статус становится FAILED, публикуется событие и ошибка пробрасывается."""
     broker = AsyncMock()
     kv = AsyncMock()
     broker.key_value = AsyncMock(return_value=kv)
@@ -43,6 +47,7 @@ async def test_report_failure_marks_failed_and_reraises():
 
 @pytest.mark.asyncio
 async def test_send_in_progress_ignores_errors():
+    """Ошибка подтверждения не останавливает периодическую отправку."""
     msg = AsyncMock()
     msg.in_progress.side_effect = RuntimeError("nats down")
 
@@ -57,6 +62,7 @@ async def test_send_in_progress_ignores_errors():
 
 @pytest.mark.asyncio
 async def test_keep_alive_sends_progress_during_block():
+    """Подтверждения отправляются, а фоновая задача отменяется."""
     msg = AsyncMock()
 
     async with keep_lecture_process_alive(msg, delay=0):
