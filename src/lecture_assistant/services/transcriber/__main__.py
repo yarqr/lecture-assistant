@@ -1,3 +1,9 @@
+"""Точка входа сервиса транскрибации.
+
+Создаёт NATS-брокер, регистрирует клиенты SpeechKit и Yandex Storage
+и подписывается на события lecture.uploaded.
+"""
+
 import asyncio
 import os
 
@@ -10,6 +16,11 @@ from lecture_assistant.services.transcriber.yandex_storage import YandexStorage
 
 
 async def main() -> None:
+    """Настраивает брокер и запускает подписку на загрузку лекций.
+
+    Настройки берутся из переменных окружения. Если какой-либо из них нет,
+    сервис падает сразу при старте с KeyError.
+    """
     broker = NatsBroker(os.environ["NATS_DSN"])
     broker.context.set_global(
         "speechkit",

@@ -1,3 +1,9 @@
+"""Клиент Yandex SpeechKit: запуск распознавания и ожидание результата.
+
+Распознавание длинное, поэтому работает в две фазы: запуск операции
+и опрос её статуса до завершения.
+"""
+
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -26,6 +32,8 @@ START_RETRY_MAX_WAIT = 30.0
 
 
 class SpeechKitHttpError(RuntimeError):
+    """Ошибка HTTP-ответа SpeechKit с кодом статуса и значением Retry-After."""
+
     def __init__(self, status_code: int, retry_after: float | None) -> None:
         super().__init__(f"SpeechKit responded with HTTP {status_code}")
         self.status_code = status_code
@@ -33,8 +41,15 @@ class SpeechKitHttpError(RuntimeError):
 
 
 class _SpeechKitErrorRaiser(BaseResponseTransformer):
+    """Превращает HTTP-ответы с кодом 400 и выше в SpeechKitHttpError."""
+
     @staticmethod
     def _parse_retry_after(value: str | None) -> float | None:
+        """Разбирает заголовок Retry-After в секунды.
+
+        Значение ограничивается диапазоном от 0 до START_RETRY_MAX_WAIT.
+        Если заголовок не число (например, это дата), возвращает None.
+        """
         try:
             return min(max(float(value or ""), 0.0), START_RETRY_MAX_WAIT)
         except ValueError:
@@ -42,6 +57,10 @@ class _SpeechKitErrorRaiser(BaseResponseTransformer):
 
     @staticmethod
     def transform_response(*args: Any) -> HttpResponse:
+        """Проверяет статус ответа и выбрасывает исключение при ошибке.
+
+        Вызывается descanso. Ответ передаётся последним аргументом.
+        """
         if not isinstance(response := args[-1], HttpResponse):
             raise TypeError(f"Unexpected descanso argument layout: {type(response)}")
         if response.status_code >= 400:
@@ -53,26 +72,37 @@ class _SpeechKitErrorRaiser(BaseResponseTransformer):
 
 
 class _SpeechKitClient(AiohttpClient):
+    """HTTP-клиент SpeechKit. Методы описаны декораторами descanso."""
+
     _rest = RestBuilder(error_raiser=_SpeechKitErrorRaiser())
 
     @_rest.post(RECOGNIZE_URL, Header("x-folder-id", "{folder_id}"))
     async def post_recognition(
         self, folder_id: str, body: dict[str, Any]
     ) -> dict[str, Any]:
-        raise NotImplementedError
+        """Отправляет запрос на запуск длинного распознавания."""
+        raise NotImplementedError  # pragma: no cover
 
     @_rest.get(OPERATION_URL)
     async def get_operation(self, operation_id: str) -> dict[str, Any]:
-        raise NotImplementedError
+        """Запрашивает текущий статус операции распознавания."""
+        raise NotImplementedError  # pragma: no cover
 
 
 class SpeechKit:
+    """Высокоуровневый клиент SpeechKit: запуск распознавания и получение текста."""
+
     def __init__(self, api_key: str, folder_id: str) -> None:
+        """Сохраняет API-ключ и ID каталога Yandex Cloud."""
         self._api_key = api_key
         self._folder_id = folder_id
 
     @asynccontextmanager
     async def _client(self) -> AsyncIterator[_SpeechKitClient]:
+        """Создаёт HTTP-сессию с авторизацией и таймаутами.
+
+        Таймаут на весь запрос 30 секунд, на соединение 10 секунд.
+        """
         async with aiohttp.ClientSession(
             headers={"Authorization": f"Api-Key {self._api_key}"},
             timeout=aiohttp.ClientTimeout(total=30, sock_connect=10),
@@ -80,6 +110,12 @@ class SpeechKit:
             yield _SpeechKitClient(base_url=RECOGNIZE_BASE_URL, session=session)
 
     async def start_recognition(self, audio_url: str) -> str:
+        """Запускает распознавание по ссылке и возвращает ID операции.
+
+        Повторяет запрос при 429, 503 и ошибках соединения с экспоненциальной
+        задержкой. Учитывает заголовок Retry-After. Другие ошибки сразу
+        пробрасываются наверх.
+        """
         body = {
             "config": {
                 "specification": {
@@ -113,10 +149,19 @@ class SpeechKit:
 
                 await asyncio.sleep(wait)
                 delay = min(delay * 2, START_RETRY_MAX_DELAY)
-        raise RuntimeError("SpeechKit start retries exhausted")
+        raise RuntimeError("SpeechKit start retries exhausted")  # pragma: no cover
 
     @staticmethod
     def _parse_transcription(result: dict[str, Any]) -> str:
+        """Собирает текст из фрагментов результата SpeechKit.
+
+        Берётся первая гипотеза каждого фрагмента, фрагменты соединяются
+        переводом строки.
+
+        Raises:
+            RuntimeError: если в результате ошибка, нет фрагментов
+                или текст пустой.
+        """
         if "error" in result:
             raise RuntimeError(f"SpeechKit recognition failed: {result['error']}")
 
@@ -134,6 +179,11 @@ class SpeechKit:
         return text
 
     async def get_transcription(self, operation_id: str) -> str:
+        """Ждёт завершения операции и возвращает распознанный текст.
+
+        Временные ошибки опроса (429, 5xx, сеть, таймаут) повторяются
+        с нарастающей задержкой. Общий лимит ожидания 30 минут.
+        """
         async with self._client() as client, asyncio.timeout(30 * 60):
             failures, retry_delay = 0, POLL_RETRY_DELAY
 
