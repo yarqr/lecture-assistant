@@ -19,7 +19,13 @@ Ask = Callable[[str], Coroutine[Any, Any, str]]
 
 
 def make_blocks(text: str) -> list[str]:
-    """Разделяет транскрипцию на блоки (по размеру)"""
+    """
+    :param text: транскрипция
+
+    Разделяет транскрипцию на блоки (по размеру)
+
+    :return: list[str] - массив из блоков
+    """
 
     blocks, current = [], ""
     for line in text.splitlines():
@@ -33,27 +39,30 @@ def make_blocks(text: str) -> list[str]:
 
 def parse_plan(raw: str, block_count: int) -> tuple[str, list[tuple[int, str]], str]:
     """
-    Для плана формата:
+    :param block_count:
+    :param raw: план следующего формата:
 
-    Название: name
-    [B0] | intro
-    [Bi] | header1
-    [Bj] | header2
-    Глоссарий:
-    термин - определение
-
-    результат:
-    (
-        name,
-        [
-            (0, intro)
-            (i, header1)
-            (j, header2)
-        ],
-
+        Название: name
+        [B0] | intro
+        [Bi] | header1
+        [Bj] | header2
+        Глоссарий:
         термин - определение
 
-    )
+    :return: кортеж с названием лекции, смысловыми частями и глоссарием
+        Пример:
+
+        (
+            name,
+            [
+                (0, intro)
+                (i, header1)
+                (j, header2)
+            ],
+
+            термин - определение
+
+        )
 
     """
     title = re.search(r"^Название:\s*(.+)$", raw, re.MULTILINE)
@@ -73,8 +82,17 @@ def parse_plan(raw: str, block_count: int) -> tuple[str, list[tuple[int, str]], 
 
 
 def chunk_ranges(sizes: list[int], starts: list[int]) -> list[tuple[int, int]]:
-    """Диапазоны блоков [a, b): границы на началах разделов, мелкие разделы
-    объединяются до CHUNK_CHARS, раздел крупнее CHUNK_CHARS режется поровну."""
+    """
+
+    :param sizes: количество символов в каждом блоке кода
+    :param starts: индексы блоков, которые являются началом смыслового раздела
+    :return: [(a, b), ..., (a, b)] - блоки, которые попадут в отдельный чанк
+    Пример:
+    [
+        (0, 2) - первый чанк состоит из блоков B0, B1
+        (2, 5) - второй чанк состоит из B2, B3, B4
+    ]
+    """
     prefix = [0, *accumulate(sizes)]
     pieces: list[tuple[int, int]] = []
     for a, b in zip(starts, [*starts[1:], len(sizes)], strict=True):
@@ -95,8 +113,16 @@ def build_prompt(base: str, note: str, text: str) -> str:
 
 
 async def ask_md(prompt: str, ask: Ask) -> str:
-    """Модель иногда пишет \\( \\) и \\[ \\] вместо $ и $$.
-    Приводим LaTeX к одному виду."""
+    """
+    :param prompt: промпт к LLM
+    :param ask: функция, принимающая на вход строку, и возвращающая строку
+
+    Выполняем промпт к LLM и форматируем полученный результат, так как
+    модель иногда пишет \\( \\) и \\[ \\] вместо $ и $$,
+    нужно привести LaTeX к одному виду.
+
+    :return: отформатированный результат запроса
+    """
     md = await ask(prompt)
     md = re.sub(
         r"(?<!\\)\\\[((?:(?!\n\n).)+?)(?<!\\)\\\]",
@@ -124,6 +150,24 @@ def build_chunk_prompt(
     title: str,
     glossary: str,
 ) -> str:
+    """
+
+    :param base_prompt:
+    :param i: номер текущей части
+    :param a: индекс первого блока в части
+    :param b: индекс первого блока после этой части
+    (последний блок, но не включительно)
+    :param blocks: блоки, на которые разбита лекция
+    :param ranges: диапазаоны частей -
+    результат функции chunk_ranges
+    :param sections: смысловые разделы
+    :param title: название лекции
+    :param glossary: глоссарий
+
+    Функция создает промпт для каждого отдельного чанка (части)
+
+    :return: markdown для этой части (чанка) конспекта
+    """
     starts = [s for s, _ in sections]
 
     outline = "\n".join(f"{'► ' if a <= s < b else ''}{t}" for s, t in sections if t)
@@ -150,7 +194,16 @@ def build_chunk_prompt(
 
 
 async def summarize(text: str, ask: Ask, base_prompt: str) -> str:
+    """
+    :param text: полный текст (транскрипция) лекции
+    :param ask: функция, отправляющая запросы к LLM
+    :param base_prompt: основной промпт
 
+    Основная функция файла. Управляет разбиением лекции на части,
+    отправкой запросов к LLM, финальным составлением конспекта.
+
+    :return: markdown конспект лекции
+    """
     if len(text) <= CHUNK_CHARS:
         prompt = build_prompt(base_prompt, SINGLE_NOTE, text)
         return await ask_md(prompt, ask)
