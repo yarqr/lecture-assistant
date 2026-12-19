@@ -1,163 +1,165 @@
 import asyncio
-import os
-from typing import cast
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any, cast
 
-import httpx
+import aiohttp
+from descanso import RestBuilder
+from descanso.http.aiohttp import AiohttpClient
+from descanso.response import BaseResponseTransformer, HttpResponse
+from descanso.transformers.request import Header
 
-API_URL = "https://transcribe.api.cloud.yandex.net/speech/stt/v2/longRunningRecognize"
-OPERATION_URL = "https://operation.api.cloud.yandex.net/operations"
+RECOGNIZE_BASE_URL = "https://transcribe.api.cloud.yandex.net/"
+RECOGNIZE_URL = f"{RECOGNIZE_BASE_URL}speech/stt/v2/longRunningRecognize"
+OPERATION_URL = "https://operation.api.cloud.yandex.net/operations/{operation_id}"
 
 MAX_FAILURES = 20
 
-POLL_RETRY_DELAY = 2
-POLL_MAX_DELAY = 10
-POLL_INTERVAL = 5
+POLL_RETRY_DELAY = 2.0
+POLL_MAX_DELAY = 10.0
+POLL_INTERVAL = 5.0
 
 START_RETRY_MAX_ATTEMPTS = 5
-START_RETRY_DELAY = 2
-START_RETRY_MAX_DELAY = 8
-START_RETRY_MAX_WAIT = 30
+START_RETRY_DELAY = 2.0
+START_RETRY_MAX_DELAY = 8.0
+START_RETRY_MAX_WAIT = 30.0
 
 
-def get_retry_after(response: httpx.Response) -> float | None:
-    retry_after = response.headers.get("Retry-After")
-
-    if retry_after is None:
-        return None
-
-    try:
-        seconds = float(retry_after)
-        return min(max(seconds, 0.0), START_RETRY_MAX_WAIT)
-    except ValueError:
-        return None
+class SpeechKitHttpError(RuntimeError):
+    def __init__(self, status_code: int, retry_after: float | None) -> None:
+        super().__init__(f"SpeechKit responded with HTTP {status_code}")
+        self.status_code = status_code
+        self.retry_after = retry_after
 
 
-async def start_recognition(audio_url: str) -> str:
-    headers = {
-        "Authorization": f"Api-Key {os.environ['STT_API_KEY']}",
-        "x-folder-id": os.environ["YANDEX_FOLDER_ID"],
-        "Content-Type": "application/json",
-    }
+class _SpeechKitErrorRaiser(BaseResponseTransformer):
+    @staticmethod
+    def _parse_retry_after(value: str | None) -> float | None:
+        try:
+            return min(max(float(value or ""), 0.0), START_RETRY_MAX_WAIT)
+        except ValueError:
+            return None
 
-    body = {
-        "config": {
-            "specification": {
-                "languageCode": "ru-RU",
-                "model": "general",
-                "audioEncoding": "MP3",
-            }
-        },
-        "audio": {
-            "uri": audio_url,
-        },
-    }
-
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        delay: float = START_RETRY_DELAY
-
-        for attempt in range(START_RETRY_MAX_ATTEMPTS):
-            last = attempt == START_RETRY_MAX_ATTEMPTS - 1
-            wait: float
-
-            try:
-                response = await client.post(
-                    API_URL,
-                    headers=headers,
-                    json=body,
-                )
-            except (httpx.ConnectError, httpx.ConnectTimeout):
-                if last:
-                    raise
-
-                wait = delay
-            else:
-                if response.status_code not in (429, 503) or last:
-                    response.raise_for_status()
-                    break
-
-                server_delay = get_retry_after(response)
-                wait = delay if server_delay is None else server_delay
-
-            await asyncio.sleep(wait)
-            delay = min(delay * 2, START_RETRY_MAX_DELAY)
-
-    operation_id = cast(str, response.json()["id"])
-
-    return operation_id
+    @staticmethod
+    def transform_response(*args: Any) -> HttpResponse:
+        if not isinstance(response := args[-1], HttpResponse):
+            raise TypeError(f"Unexpected descanso argument layout: {type(response)}")
+        if response.status_code >= 400:
+            retry_after = _SpeechKitErrorRaiser._parse_retry_after(
+                response.get_raw_header("Retry-After")
+            )
+            raise SpeechKitHttpError(response.status_code, retry_after)
+        return response
 
 
-async def get_transcription(operation_id: str) -> str:
-    headers = {
-        "Authorization": f"Api-Key {os.environ['STT_API_KEY']}",
-    }
+class _SpeechKitClient(AiohttpClient):
+    _rest = RestBuilder(error_raiser=_SpeechKitErrorRaiser())
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        async with asyncio.timeout(30 * 60):
-            failures = 0
-            retry_delay: float = POLL_RETRY_DELAY
+    @_rest.post(RECOGNIZE_URL, Header("x-folder-id", "{folder_id}"))
+    async def post_recognition(
+        self, folder_id: str, body: dict[str, Any]
+    ) -> dict[str, Any]:
+        raise NotImplementedError
+
+    @_rest.get(OPERATION_URL)
+    async def get_operation(self, operation_id: str) -> dict[str, Any]:
+        raise NotImplementedError
+
+
+class SpeechKit:
+    def __init__(self, api_key: str, folder_id: str) -> None:
+        self._api_key = api_key
+        self._folder_id = folder_id
+
+    @asynccontextmanager
+    async def _client(self) -> AsyncIterator[_SpeechKitClient]:
+        async with aiohttp.ClientSession(
+            headers={"Authorization": f"Api-Key {self._api_key}"},
+            timeout=aiohttp.ClientTimeout(total=30, sock_connect=10),
+        ) as session:
+            yield _SpeechKitClient(base_url=RECOGNIZE_BASE_URL, session=session)
+
+    async def start_recognition(self, audio_url: str) -> str:
+        body = {
+            "config": {
+                "specification": {
+                    "languageCode": "ru-RU",
+                    "model": "general",
+                    "audioEncoding": "MP3",
+                }
+            },
+            "audio": {
+                "uri": audio_url,
+            },
+        }
+        delay = START_RETRY_DELAY
+
+        async with self._client() as client:
+            for attempt in range(START_RETRY_MAX_ATTEMPTS):
+                last = attempt == START_RETRY_MAX_ATTEMPTS - 1
+
+                try:
+                    response = await client.post_recognition(self._folder_id, body)
+                except SpeechKitHttpError as e:
+                    if last or e.status_code not in (429, 503):
+                        raise
+                    wait = delay if e.retry_after is None else e.retry_after
+                except (aiohttp.ClientConnectorError, aiohttp.ServerTimeoutError):
+                    if last:
+                        raise
+                    wait = delay
+                else:
+                    return cast(str, response["id"])
+
+                await asyncio.sleep(wait)
+                delay = min(delay * 2, START_RETRY_MAX_DELAY)
+        raise RuntimeError("SpeechKit start retries exhausted")
+
+    @staticmethod
+    def _parse_transcription(result: dict[str, Any]) -> str:
+        if "error" in result:
+            raise RuntimeError(f"SpeechKit recognition failed: {result['error']}")
+
+        chunks = result.get("response", {}).get("chunks")
+        if not chunks:
+            raise RuntimeError("SpeechKit returned no transcription chunks")
+
+        text = "\n".join(
+            chunk["alternatives"][0]["text"]
+            for chunk in chunks
+            if chunk.get("alternatives")
+        )
+        if not text.strip():
+            raise RuntimeError("SpeechKit returned empty transcription")
+        return text
+
+    async def get_transcription(self, operation_id: str) -> str:
+        async with self._client() as client, asyncio.timeout(30 * 60):
+            failures, retry_delay = 0, POLL_RETRY_DELAY
 
             while True:
                 try:
-                    response = await client.get(
-                        f"{OPERATION_URL}/{operation_id}",
-                        headers=headers,
-                    )
-                    response.raise_for_status()
-                    result = response.json()
-
+                    result = await client.get_operation(operation_id)
                 except (
-                    httpx.HTTPStatusError,
-                    httpx.TransportError,
+                    SpeechKitHttpError,
+                    aiohttp.ClientError,
+                    TimeoutError,
                     ValueError,
-                ) as exc:
-                    wait: float = retry_delay
-
-                    if isinstance(exc, httpx.HTTPStatusError):
-                        status_code = exc.response.status_code
-
-                        if status_code != 429 and status_code < 500:
+                ) as e:
+                    wait = retry_delay
+                    if isinstance(e, SpeechKitHttpError):
+                        if e.status_code != 429 and e.status_code < 500:
                             raise
-
-                        if status_code == 429:
-                            server_delay = get_retry_after(exc.response)
-                            if server_delay is not None:
-                                wait = server_delay
-
+                        if e.status_code == 429 and e.retry_after is not None:
+                            wait = e.retry_after
                     failures += 1
-
                     if failures >= MAX_FAILURES:
                         raise
-
                     await asyncio.sleep(wait)
-                    retry_delay = min(
-                        retry_delay * 2,
-                        POLL_MAX_DELAY,
-                    )
+                    retry_delay = min(retry_delay * 2, POLL_MAX_DELAY)
                     continue
-
-                failures = 0
-                retry_delay = POLL_RETRY_DELAY
+                failures, retry_delay = 0, POLL_RETRY_DELAY
 
                 if result["done"]:
-                    if "error" in result:
-                        raise RuntimeError(
-                            f"SpeechKit recognition failed: {result['error']}"
-                        )
-
-                    chunks = result.get("response", {}).get("chunks")
-
-                    if not chunks:
-                        raise RuntimeError("SpeechKit returned no transcription chunks")
-
-                    text = "\n".join(
-                        chunk["alternatives"][0]["text"]
-                        for chunk in chunks
-                        if chunk.get("alternatives")
-                    )
-
-                    if not text.strip():
-                        raise RuntimeError("SpeechKit returned empty transcription")
-
-                    return text
-
+                    return self._parse_transcription(result)
                 await asyncio.sleep(POLL_INTERVAL)

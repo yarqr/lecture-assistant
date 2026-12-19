@@ -2,8 +2,9 @@ import asyncio
 import tempfile
 from contextlib import suppress
 from pathlib import Path
-from typing import cast
+from typing import Annotated, cast
 
+from faststream import Context
 from faststream.nats import NatsMessage
 from faststream.nats.annotations import NatsBroker
 
@@ -12,36 +13,33 @@ from lecture_assistant.infrastructure.utils import (
     keep_lecture_process_alive,
     report_lecture_failure,
 )
-from lecture_assistant.services.transcriber.speechkit import (
-    get_transcription,
-    start_recognition,
-)
-from lecture_assistant.services.transcriber.yandex_storage import (
-    delete_audio,
-    upload_audio,
-)
+from lecture_assistant.services.transcriber.speechkit import SpeechKit
+from lecture_assistant.services.transcriber.yandex_storage import YandexStorage
 
 
-async def _recognize(mp3_path: Path, object_name: str) -> str:
+async def _recognize(
+    mp3_path: Path,
+    object_name: str,
+    *,
+    speechkit: SpeechKit,
+    yandex_storage: YandexStorage,
+) -> str:
     try:
-        audio_url = await asyncio.to_thread(
-            upload_audio,
-            mp3_path,
-            object_name,
-        )
-
-        operation_id = await start_recognition(audio_url)
-        return await get_transcription(operation_id)
-
+        audio_url = await yandex_storage.upload_audio(mp3_path, object_name)
+        operation_id = await speechkit.start_recognition(audio_url)
+        return await speechkit.get_transcription(operation_id)
     finally:
         with suppress(Exception):
-            await asyncio.to_thread(delete_audio, object_name)
+            await yandex_storage.delete_audio(object_name)
 
 
 async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
     process = await asyncio.create_subprocess_exec(
         "ffmpeg",
+        "-nostdin",
         "-y",
+        "-loglevel",
+        "error",
         "-i",
         str(input_path),
         "-vn",
@@ -52,24 +50,18 @@ async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
         "-b:a",
         "64k",
         str(output_path),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
     )
-
-    _, stderr = await process.communicate()
-
-    if process.returncode != 0:
-        raise RuntimeError(
-            f"FFmpeg conversion failed: {stderr.decode(errors='replace')}"
-        )
+    if await process.wait() != 0:
+        raise RuntimeError(f"FFmpeg process failed with code {process.returncode}")
 
 
 async def transcribe_lecture(
     lecture_event: LectureEvent,
     broker: NatsBroker,
     msg: NatsMessage,
+    speechkit: Annotated[SpeechKit, Context("speechkit")],
+    yandex_storage: Annotated[YandexStorage, Context("yandex_storage")],
 ) -> None:
-
     job_id = lecture_event.job_id
     key_value = await broker.key_value("lecture-info", declare=False)
 
@@ -81,10 +73,7 @@ async def transcribe_lecture(
         keep_lecture_process_alive(msg),
     ):
         lecture_info.status = LectureStatus.TRANSCRIBING
-
-        await key_value.put(
-            str(lecture_event.job_id), lecture_info.model_dump_json().encode()
-        )
+        await key_value.put(str(job_id), lecture_info.model_dump_json().encode())
         await broker.publish(
             lecture_event, "lecture.update_status", stream="lecture-events"
         )
@@ -92,32 +81,26 @@ async def transcribe_lecture(
         object_storage = await broker.object_storage("lecture-files", declare=False)
 
         with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-
-            lecture_path = tmp_path / lecture_event.file_name
-
+            lecture_path = Path(tmp) / lecture_event.file_name
             with lecture_path.open("wb") as audio_file:
                 await object_storage.get(lecture_event.file_name, audio_file)
 
-            mp3_path = tmp_path / f"{lecture_path.stem}.mp3"
+            mp3_path = Path(tmp) / f"{job_id}.mp3"
             await convert_audio_to_mp3(lecture_path, mp3_path)
-            mp3_object_name = f"{job_id}.mp3"
-
-            transcript = await _recognize(mp3_path, mp3_object_name)
+            transcript = await _recognize(
+                mp3_path,
+                mp3_path.name,
+                speechkit=speechkit,
+                yandex_storage=yandex_storage,
+            )
 
         file_name = f"{job_id}.txt"
         await object_storage.put(file_name, transcript.encode())
 
         lecture_info.status = LectureStatus.TRANSCRIBED
-        await key_value.put(
-            str(lecture_event.job_id), lecture_info.model_dump_json().encode()
-        )
-
-        result_event = LectureEvent(
-            job_id=job_id,
-            file_name=file_name,
-        )
-
+        await key_value.put(str(job_id), lecture_info.model_dump_json().encode())
         await broker.publish(
-            result_event, "lecture.transcribed", stream="lecture-events"
+            LectureEvent(job_id=job_id, file_name=file_name),
+            "lecture.transcribed",
+            stream="lecture-events",
         )
