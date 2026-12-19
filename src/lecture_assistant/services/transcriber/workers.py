@@ -1,3 +1,9 @@
+"""Обработчик события lecture.uploaded.
+
+Скачивает запись лекции, конвертирует её в MP3, распознаёт речь
+и сохраняет текст. Ведёт статусы лекции и помечает её как FAILED при ошибке.
+"""
+
 import asyncio
 import tempfile
 from contextlib import suppress
@@ -24,6 +30,11 @@ async def _recognize(
     speechkit: SpeechKit,
     yandex_storage: YandexStorage,
 ) -> str:
+    """Загружает MP3 в S3, запускает распознавание и возвращает текст.
+
+    Аудио удаляется из S3 в любом случае, даже если распознавание упало.
+    Ошибка при удалении не перекрывает основную ошибку.
+    """
     try:
         audio_url = await yandex_storage.upload_audio(mp3_path, object_name)
         operation_id = await speechkit.start_recognition(audio_url)
@@ -34,6 +45,11 @@ async def _recognize(
 
 
 async def convert_audio_to_mp3(input_path: Path, output_path: Path) -> None:
+    """Конвертирует аудио или видео в моно MP3 с битрейтом 64 kbps через ffmpeg.
+
+    Raises:
+        RuntimeError: если ffmpeg завершился с ненулевым кодом.
+    """
     process = await asyncio.create_subprocess_exec(
         "ffmpeg",
         "-nostdin",
@@ -62,6 +78,13 @@ async def transcribe_lecture(
     speechkit: Annotated[SpeechKit, Context("speechkit")],
     yandex_storage: Annotated[YandexStorage, Context("yandex_storage")],
 ) -> None:
+    """Обрабатывает событие lecture.uploaded и сохраняет текст лекции.
+
+    Последовательно меняет статус лекции в KV: TRANSCRIBING, затем
+    TRANSCRIBED. Текст сохраняется в lecture-files как <job_id>.txt,
+    после чего публикуется lecture.transcribed. При ошибке статус становится
+    FAILED и публикуется lecture.failed.
+    """
     job_id = lecture_event.job_id
     key_value = await broker.key_value("lecture-info", declare=False)
 
