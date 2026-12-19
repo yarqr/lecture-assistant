@@ -8,7 +8,7 @@ from lecture_assistant.core.background_runner import BackgroundRunner
 
 
 @pytest.mark.asyncio
-async def test_run_adds_and_removes_task():
+async def test_run_adds_and_removes_task() -> None:
     """Задача попадает в хранилище при запуске и удаляется после завершения."""
     runner = BackgroundRunner()
 
